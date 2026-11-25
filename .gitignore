@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.next/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+uploads/
+storage/
+.DS_Store
+.claude/settings.local.json
