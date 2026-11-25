@@ -6,10 +6,10 @@
 
 ## Setup
 ```bash
-docker compose up -d postgres            # PostgreSQL 16 on localhost:5432
+docker compose up -d postgres            # PostgreSQL 16 on localhost:5434
 
 cd backend
-cp .env.example .env                     # then set JWT_ACCESS_SECRET, OPENAI_API_KEY
+cp env.example .env                      # then set JWT_ACCESS_SECRET (and OPENAI_API_KEY for real AI)
 npm install
 npx playwright install chromium          # PDF renderer
 npm run migration:run

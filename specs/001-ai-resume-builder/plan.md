@@ -22,9 +22,9 @@ text-extraction round-trip test. Web: Next.js App Router.
 `mammoth`, `file-type`, `handlebars`, `playwright` (Chromium), `pdf-lib`, `@fontsource/*`.
 Web — Next.js 16 (App Router), React 19, Tailwind CSS, TanStack Query, react-hook-form, zod,
 `openapi-typescript`.
-**Storage**: PostgreSQL 16 (Docker Compose locally); private file storage via `StoragePort`
+**Storage**: PostgreSQL 16 (Docker Compose locally, port 5434); private file storage via `StoragePort`
 (local disk adapter in dev; S3 adapter later)
-**Testing**: Jest + supertest + `@testcontainers/postgresql` (backend); Jest/RTL + Playwright e2e (web);
+**Testing**: Vitest + supertest + `@testcontainers/postgresql` (backend); Vitest/RTL + Playwright e2e (web);
 `FakeAgentRunner` for all AI in CI; ATS round-trip suite
 **Target Platform**: Linux containers (backend), browser (web; evergreen desktop + mobile-responsive)
 **Project Type**: Web application (backend API + web frontend, sibling folders)

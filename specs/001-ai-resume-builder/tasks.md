@@ -23,11 +23,11 @@ US6 phase covers the remaining account/data-ownership features.
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 Create root `docker-compose.yml` (postgres:16, volume, healthcheck, port 5432, db `resume_builder`) and root `README.md` linking quickstart
-- [ ] T002 Scaffold NestJS 12 app in `backend/` (TS strict, `tsconfig.json` strict + noUncheckedIndexedAccess, ESLint + Prettier, Jest config with `test`, `test:int`, `test:ats` projects) and `backend/.env.example` (no real values)
-- [ ] T003 [P] Scaffold Next.js 16 App Router app in `web/` (TypeScript, Tailwind, ESLint, Jest/RTL, Playwright config `web/playwright.config.ts`) and `web/.env.example`
-- [ ] T004 [P] Install backend deps per plan (typeorm, pg, @nestjs/typeorm, @nestjs/jwt, passport-jwt, argon2, @nestjs/throttler, class-validator, class-transformer, @nestjs/swagger, @openai/agents, zod, pdfjs-dist, mammoth, file-type, handlebars, playwright, pdf-lib, @fontsource fonts, testcontainers) in `backend/package.json`
-- [ ] T005 [P] Install web deps (@tanstack/react-query, react-hook-form, zod, @hookform/resolvers, openapi-typescript) and add `gen:api` script generating `web/src/lib/api/schema.d.ts` from `specs/001-ai-resume-builder/contracts/openapi.yaml`
+- [X] T001 Create root `docker-compose.yml` (postgres:16, volume, healthcheck, port 5432, db `resume_builder`) and root `README.md` linking quickstart
+- [X] T002 Scaffold NestJS 12 app in `backend/` (TS strict, `tsconfig.json` strict + noUncheckedIndexedAccess, ESLint + Prettier, Jest config with `test`, `test:int`, `test:ats` projects) and `backend/.env.example` (no real values)
+- [X] T003 [P] Scaffold Next.js 16 App Router app in `web/` (TypeScript, Tailwind, ESLint, Jest/RTL, Playwright config `web/playwright.config.ts`) and `web/.env.example`
+- [X] T004 [P] Install backend deps per plan (typeorm, pg, @nestjs/typeorm, @nestjs/jwt, passport-jwt, argon2, @nestjs/throttler, class-validator, class-transformer, @nestjs/swagger, @openai/agents, zod, pdfjs-dist, mammoth, file-type, handlebars, playwright, pdf-lib, @fontsource fonts, testcontainers) in `backend/package.json`
+- [X] T005 [P] Install web deps (@tanstack/react-query, react-hook-form, zod, @hookform/resolvers, openapi-typescript) and add `gen:api` script generating `web/src/lib/api/schema.d.ts` from `specs/001-ai-resume-builder/contracts/openapi.yaml`
 
 ---
 
@@ -35,26 +35,26 @@ US6 phase covers the remaining account/data-ownership features.
 
 **⚠️ No user story work starts until this phase is complete.**
 
-- [ ] T006 Typed config module with zod-validated env (DATABASE_URL, JWT_ACCESS_SECRET, JWT_ACCESS_TTL, REFRESH_TTL_DAYS, OPENAI_API_KEY, AI_MODEL_*, AI_FAKE, STORAGE_DIR, CORS_ORIGIN, AI_DAILY_QUOTA) in `backend/src/config/`
-- [ ] T007 TypeORM DataSource for app + CLI (`synchronize:false`, migrations glob, snake_case naming strategy) in `backend/src/database/data-source.ts` and `migration:generate|run|revert|verify` scripts in `backend/package.json`
-- [ ] T008 Global error filter mapping to `Error` schema (`statusCode, code, message, details`), validation pipe (whitelist, forbidNonWhitelisted, transform), request-id + PII-safe logger (redacts bodies, emails, tokens) in `backend/src/common/`
-- [ ] T009 Integration test harness: testcontainers Postgres, run migrations, Nest app factory, auth helper in `backend/test/integration/setup.ts`
-- [ ] T010 Migration `InitUsersSessions` (users with citext email, sessions) — reversible — in `backend/src/database/migrations/`
-- [ ] T011 [P] User entity + UsersRepository (`findByEmail`, `create`) in `backend/src/users/`
-- [ ] T012 [P] Session entity + SessionsRepository in `backend/src/auth/sessions/`
-- [ ] T013 Write failing integration tests for register/login/refresh rotation/reuse detection/logout (`backend/test/integration/auth.int-spec.ts`) per openapi `/auth/*`
-- [ ] T014 PasswordService (argon2id hash/verify, min-length + common-password denylist `backend/src/auth/common-passwords.txt`) in `backend/src/auth/password.service.ts` with unit tests
-- [ ] T015 TokenService (access JWT `{sub,sid}` 15 min; refresh `"<sid>.<secret>"`; argon2 hash; rotation with previous-hash reuse detection → revoke) in `backend/src/auth/token.service.ts` with unit tests
-- [ ] T016 AuthService + AuthController (`register`, `login`, `refresh`, `logout`; refresh cookie `rt` httpOnly/Secure/SameSite=Strict/Path=/api/v1/auth; `X-Requested-With: fetch` check) in `backend/src/auth/`
-- [ ] T017 JwtStrategy + global `JwtAuthGuard` with `@Public()` decorator and `@CurrentUser()` param decorator; reject tokens issued before `password_changed_at` in `backend/src/auth/` and `backend/src/common/decorators/`
-- [ ] T018 Throttler config (login 5/min, register 3/min, default 120/min) in `backend/src/app.module.ts`
-- [ ] T019 Swagger at `/api/docs`, CORS for `CORS_ORIGIN` with credentials, helmet, global prefix `/api/v1` in `backend/src/main.ts`
+- [X] T006 Typed config module with zod-validated env (DATABASE_URL, JWT_ACCESS_SECRET, JWT_ACCESS_TTL, REFRESH_TTL_DAYS, OPENAI_API_KEY, AI_MODEL_*, AI_FAKE, STORAGE_DIR, CORS_ORIGIN, AI_DAILY_QUOTA) in `backend/src/config/`
+- [X] T007 TypeORM DataSource for app + CLI (`synchronize:false`, migrations glob, snake_case naming strategy) in `backend/src/database/data-source.ts` and `migration:generate|run|revert|verify` scripts in `backend/package.json`
+- [X] T008 Global error filter mapping to `Error` schema (`statusCode, code, message, details`), validation pipe (whitelist, forbidNonWhitelisted, transform), request-id + PII-safe logger (redacts bodies, emails, tokens) in `backend/src/common/`
+- [X] T009 Integration test harness: testcontainers Postgres, run migrations, Nest app factory, auth helper in `backend/test/integration/setup.ts`
+- [X] T010 Migration `InitUsersSessions` (users with citext email, sessions) — reversible — in `backend/src/database/migrations/`
+- [X] T011 [P] User entity + UsersRepository (`findByEmail`, `create`) in `backend/src/users/`
+- [X] T012 [P] Session entity + SessionsRepository in `backend/src/auth/sessions/`
+- [X] T013 Write failing integration tests for register/login/refresh rotation/reuse detection/logout (`backend/test/integration/auth.int-spec.ts`) per openapi `/auth/*`
+- [X] T014 PasswordService (argon2id hash/verify, min-length + common-password denylist `backend/src/auth/common-passwords.txt`) in `backend/src/auth/password.service.ts` with unit tests
+- [X] T015 TokenService (access JWT `{sub,sid}` 15 min; refresh `"<sid>.<secret>"`; argon2 hash; rotation with previous-hash reuse detection → revoke) in `backend/src/auth/token.service.ts` with unit tests
+- [X] T016 AuthService + AuthController (`register`, `login`, `refresh`, `logout`; refresh cookie `rt` httpOnly/Secure/SameSite=Strict/Path=/api/v1/auth; `X-Requested-With: fetch` check) in `backend/src/auth/`
+- [X] T017 JwtStrategy + global `JwtAuthGuard` with `@Public()` decorator and `@CurrentUser()` param decorator; reject tokens issued before `password_changed_at` in `backend/src/auth/` and `backend/src/common/decorators/`
+- [X] T018 Throttler config (login 5/min, register 3/min, default 120/min) in `backend/src/app.module.ts`
+- [X] T019 Swagger at `/api/docs`, CORS for `CORS_ORIGIN` with credentials, helmet, global prefix `/api/v1` in `backend/src/main.ts`
 - [ ] T020 [P] Jobs module: migration + entity `generation_jobs`, JobsService (enqueue, in-process async runner with handler registry, 180 s timeout, fail stale on boot, daily quota check → 429), `GET /jobs/:id` (user-scoped) in `backend/src/jobs/` with unit + integration tests
 - [ ] T021 [P] AI ports: `AgentRunner` interface, `OpenAiAgentRunner` (wraps `@openai/agents` `run()`, per-agent model from config, retries on 5xx/timeouts), `FakeAgentRunner` (fixture lookup by agent name) selected by `AI_FAKE`; AiModule in `backend/src/ai/ports/`
 - [ ] T022 [P] Storage: `StoragePort` + `LocalDiskStorageAdapter` (random UUID keys under STORAGE_DIR, path traversal safe) in `backend/src/storage/` with unit tests
 - [ ] T023 [P] Matching normalizer + synonym map (`backend/src/matching/normalizer.ts`, `backend/src/matching/synonyms.json`) with unit tests
-- [ ] T024 [P] Web: API client with in-memory access token, silent refresh on 401 (single-flight), `credentials:'include'`, typed from generated schema; QueryClient provider; AuthContext in `web/src/lib/api/client.ts`, `web/src/lib/auth/`
-- [ ] T025 [P] Web: login + register pages and protected `(app)` layout with nav and redirect-if-unauthenticated in `web/src/app/(auth)/` and `web/src/app/(app)/layout.tsx`
+- [X] T024 [P] Web: API client with in-memory access token, silent refresh on 401 (single-flight), `credentials:'include'`, typed from generated schema; QueryClient provider; AuthContext in `web/src/lib/api/client.ts`, `web/src/lib/auth/`
+- [X] T025 [P] Web: login + register pages and protected `(app)` layout with nav and redirect-if-unauthenticated in `web/src/app/(auth)/` and `web/src/app/(app)/layout.tsx`
 
 **Checkpoint**: user can register/login in the web app; jobs, AI port, storage ready.
 

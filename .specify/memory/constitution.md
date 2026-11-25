@@ -1,6 +1,9 @@
 <!--
 Sync Impact Report
-- Version change: (template) → 1.0.0
+- Version change: 1.0.0 → 1.0.1 (PATCH: tooling wording only)
+- 1.0.1: password hashing allows scrypt (memory-hard, via @nestjs/authentication); DTO validation
+  allows zod Standard Schema; testing names Vitest (NestJS 12 / Next 16 defaults)
+- Prior: (template) → 1.0.0
 - Modified principles: all placeholders replaced (initial ratification)
 - Added principles: I. Truthfulness / No Fabrication; II. ATS-First Output;
   III. Measurable JD Alignment; IV. Spec-Driven & Test-First; V. Layered Architecture & SOLID;
@@ -75,7 +78,7 @@ Rationale: AI output is non-deterministic; contracts around it must be determini
 ### V. Layered Architecture & SOLID
 
 - Backend: NestJS, TypeScript `strict`, feature modules; controller → service → repository.
-  Controllers contain no business logic; all input validated by DTOs (class-validator).
+  Controllers contain no business logic; all input validated by schema DTOs (zod via Standard Schema, or class-validator).
 - AI agents (OpenAI Agents SDK) are isolated behind an application port (`AgentService`
   interface) so model, provider, or SDK can change without touching domain services.
 - Rendering (HTML templates → PDF) is isolated behind a `PdfRenderer` port.
@@ -86,8 +89,8 @@ Rationale: AI tooling churns quickly; isolation keeps the domain stable.
 ### VI. Security & Privacy
 
 - Resumes are PII. Authentication uses JWT: short-lived access tokens and rotating refresh
-  tokens; refresh tokens are stored hashed and revocable; passwords hashed with argon2 (or
-  bcrypt cost ≥ 12).
+  tokens; refresh tokens are stored hashed (SHA-256 of a high-entropy secret) and revocable with
+  reuse detection; passwords hashed with a memory-hard KDF (scrypt N≥2^17 or argon2id).
 - Every query on user data MUST be scoped by the authenticated user id (no IDOR).
 - Uploads MUST be validated by MIME sniffing and size (PDF/DOCX only, ≤ 10 MB) and stored
   outside the web root.
@@ -112,7 +115,7 @@ Rationale: version history and traceability (Principle I) depend on immutable sn
 - Layout: `backend/` and `web/` sibling folders (not a monorepo), plus `specs/` and
   `docker-compose.yml` at the root.
 - Backend: NestJS, TypeORM, PostgreSQL, `@openai/agents` (TypeScript SDK) with `zod` structured
-  outputs, Playwright (Chromium) for HTML → PDF, Jest for tests.
+  outputs, Playwright (Chromium) for HTML → PDF, Vitest for tests.
 - Web: Next.js (App Router), TypeScript, Tailwind CSS.
 - Local development: Docker Compose for PostgreSQL; configuration via environment variables with a
   committed `.env.example` (no real values).
@@ -141,4 +144,4 @@ Rationale: version history and traceability (Principle I) depend on immutable sn
   expanded guidance, PATCH for clarifications.
 - Runtime development guidance lives in `CLAUDE.md` and the active feature's `plan.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-25 | **Last Amended**: 2026-11-25
+**Version**: 1.0.1 | **Ratified**: 2026-11-25 | **Last Amended**: 2026-11-25

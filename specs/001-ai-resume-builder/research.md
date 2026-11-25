@@ -139,3 +139,18 @@ All Technical Context unknowns resolved. Versions checked against npm on 2026-11
   API client generated types from `contracts/openapi.yaml` (`openapi-typescript`). Live preview: web POSTs
   design settings to `POST /resumes/:id/preview` and renders returned HTML in a sandboxed iframe via
   `srcdoc` (no cookies/auth in iframe; `sandbox=""`). Preview debounced 300 ms (SC-006 ≤ 2 s).
+
+## R13. Implementation deviations (recorded during Wave 1)
+
+- **Auth library**: `@nestjs/authentication` 0.1.7 (first-party) instead of hand-rolled `@nestjs/jwt` +
+  passport + argon2. It provides the global guard, `@Public()`, `@CurrentUser()`, JWT access tokens and
+  rotating refresh tokens with family reuse detection. Passwords: its scrypt `PasswordHasher` (OWASP
+  N=2^17). Refresh tokens persisted by `TypeOrmRefreshTokenStore`, verified with the package's
+  `authenticationStoreContract()` incl. concurrent cases. Constitution amended to 1.0.1.
+- **Tests**: Vitest (NestJS 12 / Next 16 scaffold default) instead of Jest. Backend: `npm test` (unit),
+  `npm run test:int` (testcontainers). Web: Vitest + Testing Library; Playwright e2e.
+- **Validation**: zod schemas through Nest's `StandardSchemaValidationPipe` (`@Body({ schema })`), 422 on failure.
+- **Ports**: PostgreSQL container on **5434** (5432/5433 in use locally); web dev on **3100**.
+- **Env files**: template committed as `backend/env.example` (owner tooling blocks `.env*`); backend loads
+  `backend/.env` via `process.loadEnvFile()` when present.
+- **Telemetry**: NestJS Observe removed from the scaffold (PII-heavy app; opt-in later).
