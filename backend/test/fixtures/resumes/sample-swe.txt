@@ -1,0 +1,30 @@
+Jordan Rivera
+Senior Backend Engineer
+jordan.rivera@example.com | +1 415 555 0134 | San Francisco, CA | linkedin.com/in/jordanrivera | github.com/jrivera
+
+SUMMARY
+Backend engineer with 8 years of experience building high-throughput APIs and data pipelines in TypeScript, Go and Python. Known for cutting latency and cloud cost while mentoring engineers.
+
+EXPERIENCE
+Senior Backend Engineer | Acme Cloud | San Francisco, CA | Mar 2021 – Present
+• Cut API p95 latency by 40% by introducing Redis caching for hot read paths serving 2M requests per day
+• Led migration of 12 services from EC2 to Kubernetes, reducing monthly infrastructure cost by $18K
+• Mentored 4 engineers through design reviews and pairing; two were promoted within a year
+Backend Engineer | Brightwave | Remote | Jun 2017 – Feb 2021
+• Built an event-driven billing pipeline in Go processing 5M events per day with exactly-once semantics
+• Designed PostgreSQL schemas and indexes that cut reporting query time from 30s to 2s
+
+EDUCATION
+BSc Computer Science | University of California, Berkeley | 2013 – 2017
+
+SKILLS
+Languages: TypeScript, Python, Go, SQL
+Tools: PostgreSQL, Redis, Docker, Kubernetes, AWS, Terraform
+Soft: Mentoring, Technical writing
+
+CERTIFICATIONS
+AWS Certified Solutions Architect – Associate | Amazon Web Services | 2022
+
+PROJECTS
+OpenTrace | Open-source request tracing library for Node.js | github.com/jrivera/opentrace
+• 1.2K GitHub stars; adopted by 30+ companies

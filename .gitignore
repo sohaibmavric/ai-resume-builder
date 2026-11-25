@@ -10,3 +10,4 @@ uploads/
 storage/
 .DS_Store
 .claude/settings.local.json
+storage-test/
