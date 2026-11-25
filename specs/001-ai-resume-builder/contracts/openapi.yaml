@@ -1,0 +1,539 @@
+openapi: 3.1.0
+info:
+  title: AI Resume Builder API
+  version: 0.1.0
+  description: |
+    REST API, base path /api/v1. All endpoints except register/login/refresh require
+    `Authorization: Bearer <accessToken>`. All resources are scoped to the authenticated user;
+    foreign ids return 404 (never 403) to avoid existence disclosure.
+    Errors use the Error schema. AI operations return 202 + Job and are polled via GET /jobs/{id}.
+    Content schemas (ProfileDraft, JdAnalysis, ResumeContent) are normative in contracts/agents.md.
+servers:
+  - url: http://localhost:4000/api/v1
+security:
+  - bearer: []
+tags:
+  - name: auth
+  - name: profile
+  - name: uploads
+  - name: jobs
+  - name: job-descriptions
+  - name: resumes
+  - name: design
+
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '201': { $ref: '#/components/responses/AuthSession' }
+        '409': { description: Email already registered, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/login:
+    post:
+      tags: [auth]
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AuthSession' }
+        '401': { description: Invalid credentials (generic message) }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      security: []
+      description: Uses `rt` httpOnly cookie; requires header X-Requested-With=fetch. Rotates the refresh token. Reuse of a rotated token revokes the session.
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      responses:
+        '200': { $ref: '#/components/responses/AuthSession' }
+        '401': { description: Missing, expired, revoked, or reused refresh token }
+  /auth/logout:
+    post:
+      tags: [auth]
+      parameters: [{ $ref: '#/components/parameters/XRequestedWith' }]
+      responses: { '204': { description: Session revoked, cookie cleared } }
+  /auth/logout-all:
+    post:
+      tags: [auth]
+      responses: { '204': { description: All sessions revoked } }
+  /auth/password:
+    patch:
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 10, maxLength: 128 }
+      responses:
+        '200': { $ref: '#/components/responses/AuthSession' }
+        '401': { description: Current password wrong }
+  /me:
+    get:
+      tags: [auth]
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } } }
+    delete:
+      tags: [auth]
+      description: Permanently deletes the account, all data, and stored files.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } }
+      responses: { '204': { description: Deleted } }
+  /me/export:
+    get:
+      tags: [auth]
+      responses: { '200': { description: Full JSON export, content: { application/json: { schema: { type: object } } } } }
+
+  /profile:
+    get:
+      tags: [profile]
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } } }
+    patch:
+      tags: [profile]
+      description: Update contact, headline, links, section order. Requires If-Match with profile version.
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/ProfileHeaderInput' } } } }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+        '412': { description: Version conflict }
+  /profile/{section}:
+    parameters:
+      - name: section
+        in: path
+        required: true
+        schema: { type: string, enum: [summaries, experiences, educations, skills, certifications, projects, items] }
+    post:
+      tags: [profile]
+      description: Create an entry. Body shape per section (see data-model.md); experiences accept nested bullets.
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses: { '201': { content: { application/json: { schema: { type: object } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /profile/{section}/{id}:
+    parameters:
+      - { name: section, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [profile]
+      requestBody: { content: { application/json: { schema: { type: object } } } }
+      responses: { '200': { description: Updated }, '404': { $ref: '#/components/responses/NotFound' } }
+    delete:
+      tags: [profile]
+      responses: { '204': { description: Deleted }, '404': { $ref: '#/components/responses/NotFound' } }
+  /profile/{section}/reorder:
+    parameters: [{ name: section, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [profile]
+      requestBody: { content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses: { '204': { description: Reordered } }
+
+  /uploads:
+    get:
+      tags: [uploads]
+      responses: { '200': { content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Upload' } } } } } }
+    post:
+      tags: [uploads]
+      description: PDF or DOCX ≤ 10 MB, type sniffed server-side. Starts parse job.
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } } } }
+      responses:
+        '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } }
+        '413': { description: File too large }
+        '415': { description: Unsupported type }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /uploads/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [uploads]
+      description: Upload status plus `draft` (ProfileDraft) and `mergePlan` when parsed.
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Upload' } } } } }
+    delete:
+      tags: [uploads]
+      responses: { '204': { description: Upload and file deleted } }
+  /uploads/{id}/confirm:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [uploads]
+      description: Merge reviewed draft into profile. `draft` is the user-edited draft; `decisions` choose per merge-plan item.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [draft, decisions]
+              properties:
+                draft: { type: object, description: ProfileDraft (edited) }
+                decisions:
+                  type: array
+                  items: { type: object, required: [key, action], properties: { key: { type: string }, action: { type: string, enum: [add, skip, replace, merge_bullets] } } }
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } } }
+  /uploads/{id}/discard:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [uploads], responses: { '204': { description: Discarded } } }
+  /uploads/{id}/reparse:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [uploads], responses: { '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } } } }
+  /uploads/{id}/file:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [uploads]
+      responses: { '200': { description: Original file (Content-Disposition attachment) } }
+
+  /jobs/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [jobs]
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Job' } } } } }
+
+  /job-descriptions:
+    get:
+      tags: [job-descriptions]
+      responses: { '200': { content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/JobDescription' } } } } } }
+    post:
+      tags: [job-descriptions]
+      description: Saves JD and starts analysis. Duplicate text returns 200 with the existing JD.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 50, maxLength: 30000 }
+                title: { type: string, maxLength: 160 }
+                company: { type: string, maxLength: 160 }
+                url: { type: string, format: uri, maxLength: 1000 }
+      responses:
+        '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } }
+        '200': { description: Existing duplicate, content: { application/json: { schema: { $ref: '#/components/schemas/JobDescription' } } } }
+  /job-descriptions/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [job-descriptions]
+      description: JD with analysis and live match against current profile (KeywordReport).
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/JobDescription' } } } } }
+    delete:
+      tags: [job-descriptions]
+      responses: { '204': { description: Deleted }, '409': { description: Has resumes; pass ?cascade=true } }
+  /job-descriptions/{id}/reanalyze:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [job-descriptions], responses: { '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } } } }
+
+  /resumes:
+    get:
+      tags: [resumes]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ApplicationStatus' } }
+      responses: { '200': { content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ResumeSummary' } } } } } }
+    post:
+      tags: [resumes]
+      description: Generate a tailored resume (AI). Counts toward the daily AI quota.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jobDescriptionId]
+              properties:
+                jobDescriptionId: { type: string, format: uuid }
+                name: { type: string, maxLength: 160 }
+                targetPages: { type: integer, enum: [1, 2], default: 1 }
+                summaryVariantId: { type: string, format: uuid }
+                design: { $ref: '#/components/schemas/DesignSettings' }
+      responses:
+        '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } }
+        '409': { description: JD analysis not finished or profile incomplete }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /resumes/compare:
+    get:
+      tags: [resumes]
+      parameters:
+        - { name: a, in: query, required: true, schema: { type: string, format: uuid }, description: revision id }
+        - { name: b, in: query, required: true, schema: { type: string, format: uuid }, description: revision id }
+      responses: { '200': { description: Section/bullet diff and score delta, content: { application/json: { schema: { type: object } } } } }
+  /resumes/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [resumes]
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/ResumeDetail' } } } } }
+    patch:
+      tags: [resumes]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 160 }
+                applicationStatus: { $ref: '#/components/schemas/ApplicationStatus' }
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/ResumeSummary' } } } } }
+    delete:
+      tags: [resumes]
+      responses: { '204': { description: Deleted with all revisions } }
+  /resumes/{id}/duplicate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [resumes], responses: { '201': { content: { application/json: { schema: { $ref: '#/components/schemas/ResumeSummary' } } } } } }
+  /resumes/{id}/revisions:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [resumes]
+      responses: { '200': { content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RevisionMeta' } } } } } }
+  /resumes/{id}/content:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/IfMatch' }]
+    put:
+      tags: [resumes]
+      description: |
+        Save user edits as a new revision. Body is full ResumeContent. Server recomputes scores,
+        re-runs FabricationGuardrail in warn mode (user edits flagged `unverified`, not blocked).
+      requestBody: { content: { application/json: { schema: { type: object, description: ResumeContent } } } }
+      responses:
+        '200': { content: { application/json: { schema: { $ref: '#/components/schemas/ResumeDetail' } } } }
+        '412': { description: Revision changed since load }
+  /resumes/{id}/bullets/{bulletId}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: bulletId, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/IfMatch' }
+    patch:
+      tags: [resumes]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [accept, reject, edit, lock, unlock] }
+                text: { type: string, maxLength: 500, description: required for edit }
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/ResumeDetail' } } } } }
+  /resumes/{id}/sections/{sectionKey}/regenerate:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: sectionKey, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [resumes]
+      description: Re-run AI for one section; locked items preserved. Returns job.
+      responses: { '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } }, '429': { $ref: '#/components/responses/RateLimited' } }
+  /resumes/{id}/design:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [resumes]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/DesignSettings' } } } }
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/ResumeDetail' } } } } }
+  /resumes/{id}/preview:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [resumes]
+      description: Render HTML for live preview with unsaved design (and optionally unsaved content). Same renderer as PDF.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                design: { $ref: '#/components/schemas/DesignSettings' }
+                content: { type: object, description: ResumeContent (optional) }
+      responses: { '200': { content: { text/html: { schema: { type: string } } } } }
+  /resumes/{id}/pdf:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: revisionId, in: query, schema: { type: string, format: uuid } }
+    get:
+      tags: [resumes]
+      responses:
+        '200':
+          description: PDF; Content-Disposition filename Firstname_Lastname_Company_Role.pdf
+          content: { application/pdf: { schema: { type: string, format: binary } } }
+
+  /design/catalog:
+    get:
+      tags: [design]
+      security: []
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/Catalog' } } } } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    IfMatch: { name: If-Match, in: header, required: false, schema: { type: string }, description: Optimistic lock version }
+    XRequestedWith: { name: X-Requested-With, in: header, required: true, schema: { type: string, enum: [fetch] } }
+  responses:
+    AuthSession:
+      description: Access token in body; refresh token set as httpOnly cookie `rt`.
+      headers: { Set-Cookie: { schema: { type: string } } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [accessToken, expiresIn, user]
+            properties:
+              accessToken: { type: string }
+              expiresIn: { type: integer, example: 900 }
+              user: { $ref: '#/components/schemas/User' }
+    Validation: { description: Validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    RateLimited: { description: Rate limit or daily AI quota exceeded, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      type: object
+      required: [statusCode, code, message]
+      properties:
+        statusCode: { type: integer }
+        code: { type: string, example: VALIDATION_FAILED }
+        message: { type: string }
+        details: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+    User:
+      type: object
+      properties: { id: { type: string, format: uuid }, email: { type: string }, createdAt: { type: string, format: date-time } }
+    ProfileHeaderInput:
+      type: object
+      properties:
+        fullName: { type: string, maxLength: 120 }
+        headline: { type: string, maxLength: 200 }
+        email: { type: string, format: email }
+        phone: { type: string, maxLength: 40 }
+        location: { type: string, maxLength: 120 }
+        links: { type: array, maxItems: 10, items: { type: object, required: [label, url], properties: { label: { type: string }, url: { type: string, format: uri } } } }
+        sectionOrder: { type: array, items: { type: string } }
+    Profile:
+      type: object
+      description: Full master profile with all sections (see data-model.md) and `version`.
+      properties:
+        version: { type: integer }
+        fullName: { type: string }
+        summaries: { type: array, items: { type: object } }
+        experiences: { type: array, items: { type: object } }
+        educations: { type: array, items: { type: object } }
+        skills: { type: array, items: { type: object } }
+        certifications: { type: array, items: { type: object } }
+        projects: { type: array, items: { type: object } }
+        items: { type: array, items: { type: object } }
+        completeness: { type: object, properties: { score: { type: integer }, missing: { type: array, items: { type: string } } } }
+    Upload:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        originalFilename: { type: string }
+        sizeBytes: { type: integer }
+        status: { type: string, enum: [uploaded, parsing, parsed, merged, failed, discarded] }
+        errorCode: { type: string, nullable: true }
+        draft: { type: object, nullable: true, description: ProfileDraft }
+        mergePlan:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              section: { type: string }
+              kind: { type: string, enum: [added, duplicate, conflict] }
+              existingId: { type: string, nullable: true }
+              summary: { type: string }
+        createdAt: { type: string, format: date-time }
+    JobAccepted:
+      type: object
+      required: [jobId]
+      properties: { jobId: { type: string, format: uuid }, subjectId: { type: string, format: uuid } }
+    Job:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [parse_upload, analyze_jd, tailor_resume, regenerate_section] }
+        status: { type: string, enum: [queued, running, succeeded, failed] }
+        subjectId: { type: string, format: uuid }
+        result: { type: object, nullable: true }
+        errorCode: { type: string, nullable: true }
+        progress: { type: string, nullable: true, example: writing_bullets }
+    KeywordReport:
+      type: object
+      properties:
+        score: { type: integer, minimum: 0, maximum: 100 }
+        matched: { type: array, items: { type: object, properties: { term: { type: string }, category: { type: string }, importance: { type: string }, placement: { type: array, items: { type: string } } } } }
+        missing: { type: array, items: { type: object, properties: { term: { type: string }, category: { type: string }, importance: { type: string } } } }
+    JobDescription:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        company: { type: string }
+        url: { type: string }
+        text: { type: string }
+        analysisStatus: { type: string, enum: [pending, running, done, failed] }
+        analysis: { type: object, nullable: true, description: JdAnalysis }
+        match: { $ref: '#/components/schemas/KeywordReport' }
+        warnings: { type: array, items: { type: string } }
+    ApplicationStatus: { type: string, enum: [draft, applied, interviewing, offer, rejected] }
+    DesignSettings:
+      type: object
+      properties:
+        templateId: { type: string, example: classic }
+        themeId: { type: string, example: navy }
+        fontId: { type: string, example: inter }
+        fontSizePt: { type: number, minimum: 9, maximum: 12, multipleOf: 0.5 }
+        marginsIn: { type: number, minimum: 0.5, maximum: 1 }
+        lineHeight: { type: number, minimum: 1.1, maximum: 1.5 }
+        sectionOrder: { type: array, items: { type: string } }
+        pageSize: { type: string, enum: [letter, a4] }
+    ResumeSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        jobDescription: { type: object, properties: { id: { type: string }, title: { type: string }, company: { type: string } } }
+        applicationStatus: { $ref: '#/components/schemas/ApplicationStatus' }
+        templateId: { type: string }
+        scoreAfter: { type: integer }
+        revisionCount: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    RevisionMeta:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        revisionNumber: { type: integer }
+        source: { type: string, enum: [ai_generate, section_regenerate, user_edit, design_change, duplicate] }
+        scoreAfter: { type: integer }
+        createdAt: { type: string, format: date-time }
+    ResumeDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResumeSummary'
+        - type: object
+          properties:
+            revision:
+              type: object
+              properties:
+                id: { type: string, format: uuid }
+                revisionNumber: { type: integer }
+                content: { type: object, description: ResumeContent }
+                design: { $ref: '#/components/schemas/DesignSettings' }
+                scoreBefore: { type: integer }
+                scoreAfter: { type: integer }
+                keywordReport: { $ref: '#/components/schemas/KeywordReport' }
+                atsReport:
+                  type: object
+                  properties:
+                    overall: { type: integer }
+                    checks: { type: array, items: { type: object, properties: { id: { type: string }, passed: { type: boolean }, message: { type: string } } } }
+                    recommendations: { type: array, items: { type: object, properties: { severity: { type: string }, message: { type: string }, section: { type: string } } } }
+                guardrailReport: { type: object, properties: { violations: { type: array, items: { type: object } } } }
+                pageCount: { type: integer }
+    Catalog:
+      type: object
+      properties:
+        templates: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, atsSafe: { type: boolean }, description: { type: string } } } }
+        themes: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, accent: { type: string } } } }
+        fonts: { type: array, items: { type: object, properties: { id: { type: string }, family: { type: string }, category: { type: string } } } }
+        defaults: { $ref: '#/components/schemas/DesignSettings' }
