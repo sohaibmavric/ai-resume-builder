@@ -24,6 +24,14 @@ export const envSchema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   AI_FAKE: booleanFromString,
   AI_DAILY_QUOTA: z.coerce.number().int().positive().default(50),
+  AI_MODEL_DEFAULT: z.string().default('gpt-4.1'),
+  AI_MODEL_FAST: z.string().default('gpt-4.1-mini'),
+  /** Off by default: traces would send resume PII to the provider's tracing dashboard. */
+  AI_TRACING: booleanFromString,
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  JOB_CONCURRENCY: z.coerce.number().int().positive().default(4),
+  JOB_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
+  UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
   STORAGE_DIR: z.string().default('./storage'),
 });
 
