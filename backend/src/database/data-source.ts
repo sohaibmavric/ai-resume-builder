@@ -5,17 +5,39 @@ import {
   RefreshTokenFamilyRevocationEntity,
 } from '../auth/refresh-tokens/refresh-token.entity.js';
 import { GenerationJob } from '../jobs/generation-job.entity.js';
+import { Profile } from '../profile/entities/profile.entity.js';
+import {
+  Certification,
+  Education,
+  Experience,
+  ExperienceBullet,
+  ProfileItem,
+  ProfileSummary,
+  Project,
+  Skill,
+} from '../profile/entities/sections.entity.js';
 import { User } from '../users/user.entity.js';
 import { InitUsersSessions1764000000000 } from './migrations/1764000000000-InitUsersSessions.js';
 import { GenerationJobs1764000000001 } from './migrations/1764000000001-GenerationJobs.js';
+import { ProfileSchema1764000000002 } from './migrations/1764000000002-ProfileSchema.js';
 import { SnakeNamingStrategy } from './snake-naming.strategy.js';
 
 /** Explicit lists (no globs) so the same config works in the app, the CLI (dist) and Vitest. */
 export const entities = [
   User,
   RefreshTokenEntity,
-  RefreshTokenFamilyRevocationEntity, GenerationJob];
-export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001];
+  RefreshTokenFamilyRevocationEntity, GenerationJob,
+  Profile,
+  ProfileSummary,
+  Experience,
+  ExperienceBullet,
+  Education,
+  Skill,
+  Certification,
+  Project,
+  ProfileItem,
+];
+export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002];
 
 export function buildDataSourceOptions(url: string): DataSourceOptions {
   return {
