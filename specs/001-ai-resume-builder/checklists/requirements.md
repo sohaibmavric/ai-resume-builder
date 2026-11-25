@@ -34,5 +34,6 @@
 - Iteration 1: all items pass. PDF/DOCX are user-facing file formats (product scope), not implementation.
 - JWT, OpenAI Agents SDK, TypeORM/PostgreSQL are stakeholder constraints kept in the constitution/plan.
 - Defaults chosen instead of clarification markers (review before plan if desired): password reset by email
-  out of scope v1; no OCR for scanned PDFs; English-only tailoring; 50 AI ops/user/day; uploaded files deleted
-  after parse confirmation.
+  out of scope v1; no OCR for scanned PDFs; English-only tailoring; 50 AI ops/user/day.
+- Owner decisions 2026-11-25: email reset/verify out of scope v1 (confirmed); original upload files are KEPT in
+  private storage (FR-015 updated); AI model configurable per agent, default gpt-4.1 (plan concern).

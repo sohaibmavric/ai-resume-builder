@@ -216,8 +216,8 @@ their password, exports all their data, and can permanently delete their account
   low-confidence fields; nothing is written to the profile until the user confirms.
 - **FR-014**: System MUST merge re-uploaded data with the existing profile, detecting duplicates and presenting
   additions/conflicts for user decision.
-- **FR-015**: System MUST delete the original uploaded file after parsing is confirmed or discarded, retaining
-  only the extracted data (and file metadata).
+- **FR-015**: System MUST retain the original uploaded file in private storage so the user can re-download or
+  re-parse it; users can delete individual uploads, and all files are removed on account deletion.
 
 **Job Descriptions**
 
