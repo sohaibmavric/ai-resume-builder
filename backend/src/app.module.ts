@@ -1,0 +1,43 @@
+import './auth/auth.types.js';
+import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuthModule } from './auth/auth.module.js';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
+import { APP_ENV, AppConfigModule } from './config/config.module.js';
+import type { Env } from './config/env.js';
+import { DatabaseModule } from './database/database.module.js';
+import { UsersModule } from './users/users.module.js';
+
+@Module({
+  imports: [
+    AppConfigModule,
+    DatabaseModule,
+    AuthenticationModule.forRootAsync({
+      inject: [APP_ENV],
+      useFactory: (env: Env) => ({
+        accessToken: {
+          key: env.JWT_ACCESS_SECRET,
+          ttl: env.JWT_ACCESS_TTL_SECONDS * 1000,
+        },
+        refreshToken: { ttl: `${env.REFRESH_TTL_DAYS}d`, absoluteTtl: '90d' },
+        // Tests use a cheaper scrypt cost; production keeps the OWASP default (logN 17).
+        password: env.NODE_ENV === 'test' ? { logN: 10 } : {},
+      }),
+    }),
+    ThrottlerModule.forRootAsync({
+      inject: [APP_ENV],
+      useFactory: (env: Env) => [
+        { name: 'default', ttl: 60_000, limit: env.THROTTLE_DEFAULT_LIMIT },
+      ],
+    }),
+    UsersModule,
+    AuthModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+  ],
+})
+export class AppModule {}

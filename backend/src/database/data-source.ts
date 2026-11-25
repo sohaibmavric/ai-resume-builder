@@ -1,0 +1,38 @@
+import 'reflect-metadata';
+import { DataSource, type DataSourceOptions } from 'typeorm';
+import {
+  RefreshTokenEntity,
+  RefreshTokenFamilyRevocationEntity,
+} from '../auth/refresh-tokens/refresh-token.entity.js';
+import { User } from '../users/user.entity.js';
+import { InitUsersSessions1764000000000 } from './migrations/1764000000000-InitUsersSessions.js';
+import { SnakeNamingStrategy } from './snake-naming.strategy.js';
+
+/** Explicit lists (no globs) so the same config works in the app, the CLI (dist) and Vitest. */
+export const entities = [
+  User,
+  RefreshTokenEntity,
+  RefreshTokenFamilyRevocationEntity,
+];
+export const migrations = [InitUsersSessions1764000000000];
+
+export function buildDataSourceOptions(url: string): DataSourceOptions {
+  return {
+    type: 'postgres',
+    url,
+    entities,
+    migrations,
+    synchronize: false,
+    migrationsRun: false,
+    namingStrategy: new SnakeNamingStrategy(),
+    logging: ['error', 'migration'],
+  };
+}
+
+/** Used by the TypeORM CLI: `typeorm -d dist/database/data-source.js migration:run`. */
+export default new DataSource(
+  buildDataSourceOptions(
+    process.env.DATABASE_URL ??
+      'postgres://resume:resume@localhost:5434/resume_builder',
+  ),
+);
