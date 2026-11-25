@@ -15,13 +15,13 @@ const NAV = [
 ];
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-  const { status, user, logout } = useAuth();
+  const { status, user, logout, signedOutRedirect } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (status === 'unauthenticated') router.replace('/login');
-  }, [status, router]);
+    if (status === 'unauthenticated') router.replace(signedOutRedirect);
+  }, [status, router, signedOutRedirect]);
 
   if (status !== 'authenticated') {
     return (
@@ -58,7 +58,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </nav>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm text-slate-500 sm:inline">{user?.email}</span>
-            <Button variant="secondary" onClick={() => void logout().then(() => router.replace('/login'))}>
+            <Button variant="secondary" onClick={() => void logout()}>
               Sign out
             </Button>
           </div>

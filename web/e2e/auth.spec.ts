@@ -5,9 +5,9 @@ test('register, reload keeps the session (silent refresh), sign out, sign back i
   const password = 'correct-horse-battery';
 
   await page.goto('/register');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByLabel('Confirm password').fill(password);
+  await page.getByLabel('Email').filter({ visible: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).filter({ visible: true }).fill(password);
+  await page.getByLabel('Confirm password').filter({ visible: true }).fill(password);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
@@ -19,8 +19,8 @@ test('register, reload keeps the session (silent refresh), sign out, sign back i
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);
 
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').filter({ visible: true }).fill(email);
+  await page.getByLabel('Password').filter({ visible: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 });

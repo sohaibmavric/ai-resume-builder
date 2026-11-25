@@ -103,7 +103,7 @@ export class JobsService
 
   /** Resolves when every started job has finished (tests, graceful shutdown). */
   async waitForIdle(): Promise<void> {
-    while (this.inFlight.size > 0) await Promise.allSettled([...this.inFlight]);
+    while (this.inFlight.size > 0) await Promise.allSettled(this.inFlight);
   }
 
   private async assertQuota(userId: string): Promise<void> {

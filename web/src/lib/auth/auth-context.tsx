@@ -14,6 +14,10 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
   /** Apply a session returned by an endpoint that rotates it (e.g. change password). */
   applySession: (session: AuthSession) => void;
+  /** Ends the local session without calling the API (e.g. after account deletion) and sets where to go next. */
+  endSession: (redirectTo?: string) => void;
+  /** Where protected pages send the user once signed out. */
+  signedOutRedirect: string;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -21,6 +25,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children, client }: { children: ReactNode; client?: ApiClient }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthSession['user'] | null>(null);
+  const [signedOutRedirect, setSignedOutRedirect] = useState('/login');
 
   const clearSession = useCallback(() => {
     setUser(null);
@@ -35,6 +40,7 @@ export function AuthProvider({ children, client }: { children: ReactNode; client
   const applySession = useCallback(
     (session: AuthSession) => {
       api.setAccessToken(session.accessToken);
+      setSignedOutRedirect('/login');
       setUser(session.user);
       setStatus('authenticated');
     },
@@ -68,6 +74,15 @@ export function AuthProvider({ children, client }: { children: ReactNode; client
     [api, applySession],
   );
 
+  const endSession = useCallback(
+    (redirectTo = '/login') => {
+      api.setAccessToken(null);
+      setSignedOutRedirect(redirectTo);
+      clearSession();
+    },
+    [api, clearSession],
+  );
+
   const logout = useCallback(async () => {
     try {
       await api.post<void>('/auth/logout', undefined, { anonymous: true });
@@ -78,8 +93,8 @@ export function AuthProvider({ children, client }: { children: ReactNode; client
   }, [api, clearSession]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, api, login, register, logout, applySession }),
-    [status, user, api, login, register, logout, applySession],
+    () => ({ status, user, api, login, register, logout, applySession, endSession, signedOutRedirect }),
+    [status, user, api, login, register, logout, applySession, endSession, signedOutRedirect],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

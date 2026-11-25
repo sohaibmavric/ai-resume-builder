@@ -49,10 +49,10 @@ US6 phase covers the remaining account/data-ownership features.
 - [X] T017 JwtStrategy + global `JwtAuthGuard` with `@Public()` decorator and `@CurrentUser()` param decorator; reject tokens issued before `password_changed_at` in `backend/src/auth/` and `backend/src/common/decorators/`
 - [X] T018 Throttler config (login 5/min, register 3/min, default 120/min) in `backend/src/app.module.ts`
 - [X] T019 Swagger at `/api/docs`, CORS for `CORS_ORIGIN` with credentials, helmet, global prefix `/api/v1` in `backend/src/main.ts`
-- [ ] T020 [P] Jobs module: migration + entity `generation_jobs`, JobsService (enqueue, in-process async runner with handler registry, 180 s timeout, fail stale on boot, daily quota check → 429), `GET /jobs/:id` (user-scoped) in `backend/src/jobs/` with unit + integration tests
-- [ ] T021 [P] AI ports: `AgentRunner` interface, `OpenAiAgentRunner` (wraps `@openai/agents` `run()`, per-agent model from config, retries on 5xx/timeouts), `FakeAgentRunner` (fixture lookup by agent name) selected by `AI_FAKE`; AiModule in `backend/src/ai/ports/`
-- [ ] T022 [P] Storage: `StoragePort` + `LocalDiskStorageAdapter` (random UUID keys under STORAGE_DIR, path traversal safe) in `backend/src/storage/` with unit tests
-- [ ] T023 [P] Matching normalizer + synonym map (`backend/src/matching/normalizer.ts`, `backend/src/matching/synonyms.json`) with unit tests
+- [X] T020 [P] Jobs module: migration + entity `generation_jobs`, JobsService (enqueue, in-process async runner with handler registry, 180 s timeout, fail stale on boot, daily quota check → 429), `GET /jobs/:id` (user-scoped) in `backend/src/jobs/` with unit + integration tests
+- [X] T021 [P] AI ports: `AgentRunner` interface, `OpenAiAgentRunner` (wraps `@openai/agents` `run()`, per-agent model from config, retries on 5xx/timeouts), `FakeAgentRunner` (fixture lookup by agent name) selected by `AI_FAKE`; AiModule in `backend/src/ai/ports/`
+- [X] T022 [P] Storage: `StoragePort` + `LocalDiskStorageAdapter` (random UUID keys under STORAGE_DIR, path traversal safe) in `backend/src/storage/` with unit tests
+- [X] T023 [P] Matching normalizer + synonym map (`backend/src/matching/normalizer.ts`, `backend/src/matching/synonyms.json`) with unit tests
 - [X] T024 [P] Web: API client with in-memory access token, silent refresh on 401 (single-flight), `credentials:'include'`, typed from generated schema; QueryClient provider; AuthContext in `web/src/lib/api/client.ts`, `web/src/lib/auth/`
 - [X] T025 [P] Web: login + register pages and protected `(app)` layout with nav and redirect-if-unauthenticated in `web/src/app/(auth)/` and `web/src/app/(app)/layout.tsx`
 
@@ -65,11 +65,11 @@ US6 phase covers the remaining account/data-ownership features.
 **Goal**: change password, logout-all, export, delete account; cross-user isolation proven.
 **Independent Test**: register → change password (other sessions revoked) → export JSON → delete → login fails.
 
-- [ ] T026 [P] [US6] Failing integration tests for `PATCH /auth/password`, `POST /auth/logout-all`, `GET /me`, `GET /me/export`, `DELETE /me` in `backend/test/integration/account.int-spec.ts`
-- [ ] T027 [US6] Implement password change (verify current, update hash + `password_changed_at`, revoke other sessions, issue new session) in `backend/src/auth/auth.service.ts`
-- [ ] T028 [US6] MeController + AccountService: `GET /me`, export (all user rows, no hashes, upload list), delete (password confirm, transactional cascade, then storage cleanup) in `backend/src/users/`
-- [ ] T029 [P] [US6] Reusable cross-user isolation test helper (user B gets 404 on user A's resources) in `backend/test/integration/helpers/isolation.ts`
-- [ ] T030 [P] [US6] Web settings page: change password, logout everywhere, export download, delete account with confirm in `web/src/app/(app)/settings/page.tsx`
+- [X] T026 [P] [US6] Failing integration tests for `PATCH /auth/password`, `POST /auth/logout-all`, `GET /me`, `GET /me/export`, `DELETE /me` in `backend/test/integration/account.int-spec.ts`
+- [X] T027 [US6] Implement password change (verify current, update hash + `password_changed_at`, revoke other sessions, issue new session) in `backend/src/auth/auth.service.ts`
+- [X] T028 [US6] MeController + AccountService: `GET /me`, export (all user rows, no hashes, upload list), delete (password confirm, transactional cascade, then storage cleanup) in `backend/src/users/`
+- [X] T029 [P] [US6] Reusable cross-user isolation test helper (user B gets 404 on user A's resources) in `backend/test/integration/helpers/isolation.ts`
+- [X] T030 [P] [US6] Web settings page: change password, logout everywhere, export download, delete account with confirm in `web/src/app/(app)/settings/page.tsx`
 
 **Checkpoint**: US6 independently testable.
 
