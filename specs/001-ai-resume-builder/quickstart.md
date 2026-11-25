@@ -16,7 +16,7 @@ npm run migration:run
 npm run start:dev                        # http://localhost:4000/api/v1, Swagger at /api/docs
 
 cd ../web
-cp .env.example .env.local               # NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1
+# optional: set NEXT_PUBLIC_API_URL (defaults to http://localhost:4000/api/v1)
 npm install
 npm run dev                              # http://localhost:3000
 ```
