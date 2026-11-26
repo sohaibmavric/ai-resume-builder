@@ -13,6 +13,9 @@ import {
 import { fontFaceCss } from './fonts.js';
 import { templateCss } from './template-styles.js';
 
+/** Sections the creative template places in its sidebar. */
+const SIDEBAR_KEYS = new Set(['skills', 'education', 'certifications', 'awards']);
+
 const MONTHS = [
   'Jan',
   'Feb',
@@ -125,11 +128,23 @@ export class TemplateRenderer {
       ...h.links.map((l) => displayUrl(l.url)),
     ].filter((v): v is string => !!v);
 
-    const body = orderedSections(content, design.sectionOrder)
-      .map((block) =>
-        block.kind === 'summary' ? this.summary(content) : this.section(block),
-      )
-      .join('\n');
+    const blocks = orderedSections(content, design.sectionOrder);
+    const html = (list: typeof blocks) =>
+      list
+        .map((block) =>
+          block.kind === 'summary'
+            ? this.summary(content)
+            : this.section(block),
+        )
+        .join('\n');
+    // The designed template uses two columns. Main content stays first in the DOM so text extraction still reads
+    // experience before the sidebar; it is labelled "not ATS-optimized" in the catalog regardless.
+    const body =
+      design.templateId === 'creative'
+        ? `<div class="r-columns"><div class="r-main">${html(blocks.filter((b) => !SIDEBAR_KEYS.has(b.key)))}</div><aside class="r-side">${html(
+            blocks.filter((b) => SIDEBAR_KEYS.has(b.key)),
+          )}</aside></div>`
+        : html(blocks);
 
     const css = `
 ${fontFaceCss(font)}

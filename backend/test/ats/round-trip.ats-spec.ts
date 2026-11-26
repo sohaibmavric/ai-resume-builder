@@ -80,3 +80,17 @@ describe('ATS round-trip (render → PDF → extract text)', () => {
     },
   );
 });
+
+describe('Designed (creative) template', () => {
+  const renderer = new TemplateRenderer();
+  const pdf = new PlaywrightPdfRenderer();
+  afterAll(() => pdf.onModuleDestroy());
+
+  it('still has a real text layer: every item is extractable (order not guaranteed in two columns)', async () => {
+    const html = renderer.render(SAMPLE_CONTENT, { ...DEFAULT_DESIGN, templateId: 'creative' });
+    expect(html).toContain('r-columns');
+    const { buffer } = await pdf.render(html, { title: 't', author: 'a' });
+    const text = squash(await loadPdfText(new Uint8Array(buffer)));
+    for (const expected of EXPECTED_IN_ORDER) expect(text).toContain(squash(expected));
+  });
+});

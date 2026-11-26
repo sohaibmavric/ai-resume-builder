@@ -15,7 +15,9 @@ import {
 import { CurrentUser } from '@nestjs/authentication';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { designSettingsSchema } from '../ai/schemas/resume-content.schema.js';
+import { designSettingsSchema, resumeContentSchema } from '../ai/schemas/resume-content.schema.js';
+import { findFont, findTemplate, findTheme } from '../rendering/catalog.js';
+import { TemplateRenderer } from '../rendering/template-renderer.js';
 import type { AuthUser } from '../users/users.repository.js';
 import { ApiException } from '../common/filters/api-exception.filter.js';
 import { JobsService } from '../jobs/jobs.service.js';
@@ -48,6 +50,17 @@ function revisionFromIfMatch(value: string | undefined): number | undefined {
 
 const REGENERABLE = new Set(['experience', 'summary']);
 
+/** Full design with ids checked against the catalog (FR-051 bounds come from the schema). */
+const designSchema = designSettingsSchema
+  .refine((d) => !!findTemplate(d.templateId), { path: ['templateId'], message: 'Unknown template' })
+  .refine((d) => !!findTheme(d.themeId), { path: ['themeId'], message: 'Unknown theme' })
+  .refine((d) => !!findFont(d.fontId), { path: ['fontId'], message: 'Unknown font' });
+
+const previewSchema = z.strictObject({
+  design: designSettingsSchema.partial().optional(),
+  content: z.unknown().optional(),
+});
+
 const generateSchema = z.strictObject({
   jobDescriptionId: z.uuid(),
   name: z.string().trim().max(160).nullish(),
@@ -77,6 +90,7 @@ export class ResumesController {
     private readonly resumes: ResumesService,
     private readonly revisions: RevisionService,
     private readonly jobs: JobsService,
+    private readonly renderer: TemplateRenderer,
   ) {}
 
   @Post()
@@ -246,5 +260,40 @@ export class ResumesController {
       },
     });
     return { jobId: job.id, subjectId: id };
+  }
+
+  /** Live preview (FR-052): the exact HTML the PDF is printed from, for unsaved design/content. */
+  @Post(':id/preview')
+  @HttpCode(200)
+  async preview(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: previewSchema }) body: z.infer<typeof previewSchema>,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { revision } = await this.revisions.current(user.id, id);
+    let content = revision.content;
+    if (body.content !== undefined) {
+      const parsed = resumeContentSchema.safeParse(body.content);
+      if (!parsed.success) throw new ApiException(422, 'VALIDATION_FAILED', 'Invalid resume content');
+      content = parsed.data;
+    }
+    const html = this.renderer.render(content, { ...revision.design, ...body.design });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    // Rendered inside a sandboxed iframe; the document itself must never run scripts or load anything.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:");
+    res.send(html);
+  }
+
+  @Put(':id/design')
+  async saveDesign(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: designSchema }) body: z.infer<typeof designSchema>,
+    @Headers('if-match') ifMatch?: string,
+  ): Promise<ResumeDetail> {
+    await this.revisions.setDesign(user.id, id, body, revisionFromIfMatch(ifMatch));
+    return this.resumes.get(user.id, id);
   }
 }

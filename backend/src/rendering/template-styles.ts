@@ -64,6 +64,22 @@ const TEMPLATES: Record<string, string> = {
 .r-section h2{text-transform:uppercase;font-size:calc(var(--fs) * 0.95);color:#4b5563}
 .r-section{margin-top:calc(var(--fs) * 1.5)}
 `,
+  /**
+   * Designed / creative (FR-050): colored header band and a sidebar. NOT ATS-optimized (two columns), but still a
+   * real text layer, standard headings and no text in images (creative-portfolio-resume: "ATS-compatible creative").
+   */
+  creative: `
+.r-header{background:var(--accent);color:#fff;padding:14pt 16pt;margin-bottom:10pt;border-radius:3pt}
+.r-name{color:#fff;font-size:calc(var(--fs) * 2.3)}
+.r-headline,.r-contact{color:#f8fafc}
+.r-columns{display:grid;grid-template-columns:30% 1fr;grid-template-areas:'side main';column-gap:14pt}
+.r-main{grid-area:main}
+.r-side{grid-area:side;background:var(--accent-muted);padding:8pt 10pt;border-radius:3pt;align-self:start}
+.r-side .r-section:first-child,.r-main .r-section:first-child{margin-top:0}
+.r-section h2{color:var(--accent);text-transform:uppercase;font-size:calc(var(--fs) * 1.05)}
+.r-side .r-entry-head{display:block}
+.r-side .r-skill-group{margin-top:3pt}
+`,
 };
 
 export function templateCss(templateId: string): string {

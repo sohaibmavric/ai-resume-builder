@@ -23,7 +23,7 @@ export interface FontInfo {
   note?: string;
 }
 
-/** Five single-column ATS-safe templates (FR-050). The designed "creative" template arrives with US4. */
+/** Five single-column ATS-safe templates plus one designed template that is clearly labelled (FR-050). */
 export const TEMPLATES: TemplateInfo[] = [
   {
     id: 'classic',
@@ -55,6 +55,12 @@ export const TEMPLATES: TemplateInfo[] = [
     name: 'Minimal',
     atsSafe: true,
     description: 'Monochrome and airy; lets the content speak.',
+  },
+  {
+    id: 'creative',
+    name: 'Creative',
+    atsSafe: false,
+    description: 'Colored header and sidebar for portfolios and design roles. Not ATS-optimized: use an ATS-safe template for online applications.',
   },
 ];
 
