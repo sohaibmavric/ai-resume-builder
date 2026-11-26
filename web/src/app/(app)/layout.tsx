@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth/auth-context';
 
@@ -17,7 +17,6 @@ const NAV = [
 export default function AppLayout({ children }: { children: ReactNode }) {
   const { status, user, logout, signedOutRedirect } = useAuth();
   const router = useRouter();
-  const pathname = usePathname();
 
   useEffect(() => {
     if (status === 'unauthenticated') router.replace(signedOutRedirect);
@@ -39,23 +38,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <Link href="/dashboard" className="text-lg font-semibold tracking-tight text-indigo-700">
             ResumeForge
           </Link>
-          <nav aria-label="Main" className="flex flex-1 flex-wrap gap-1">
-            {NAV.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={`rounded-md px-3 py-1.5 text-sm ${
-                    active ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <Suspense fallback={<div className="flex-1" />}>
+            <MainNav />
+          </Suspense>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm text-slate-500 sm:inline">{user?.email}</span>
             <Button variant="secondary" onClick={() => void logout()}>
@@ -64,7 +49,31 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-8">
+        <Suspense fallback={<p role="status">Loading…</p>}>{children}</Suspense>
+      </main>
     </div>
+  );
+}
+
+/** Reads the pathname for active links: isolated under Suspense so dynamic routes can prerender (Next 16). */
+function MainNav() {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Main" className="flex flex-1 flex-wrap gap-1">
+      {NAV.map((item) => {
+        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? 'page' : undefined}
+            className={`rounded-md px-3 py-1.5 text-sm ${active ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
