@@ -32,12 +32,22 @@ export function DesignPicker({ catalog, value, onChange }: Props) {
               />
               <span className="flex items-center justify-between font-medium">
                 {t.name}
-                {t.atsSafe ? <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">ATS-safe</span> : null}
+                {t.atsSafe ? (
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">ATS-safe</span>
+                ) : (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Designed</span>
+                )}
               </span>
               <span className="mt-1 block text-xs text-slate-500">{t.description}</span>
             </label>
           ))}
         </div>
+        {catalog.templates.find((t) => t.id === value.templateId)?.atsSafe === false ? (
+          <p role="note" className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            This designed template uses two columns, which some applicant tracking systems read out of order. Use it for
+            portfolios, email or print; pick an ATS-safe template for online applications.
+          </p>
+        ) : null}
       </fieldset>
 
       <fieldset>

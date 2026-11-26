@@ -171,8 +171,8 @@ templates, 8 themes, 8 fonts.
 - [X] T080 [P] [US4] Failing tests: `POST /resumes/:id/preview` returns HTML, `PUT /resumes/:id/design` creates design_change revision, design bounds validation in `backend/test/integration/design.int-spec.ts`
 - [X] T081 [P] [US4] Creative template (two-column, `atsSafe:false`, design rules from creative-portfolio-resume skill, still real text) in `backend/src/rendering/templates/creative/`
 - [X] T082 [US4] Preview + design endpoints in `backend/src/resumes/resumes.controller.ts`
-- [ ] T083 [P] [US4] Web design panel (template gallery with ATS badges, theme swatches, font list, font size/margins/line-height sliders, drag section order) + sandboxed `srcdoc` iframe preview debounced 300 ms in `web/src/components/design/`
-- [ ] T084 [US4] E2E design switching + creative warning in `web/e2e/design.spec.ts`
+- [X] T083 [P] [US4] Web design panel (template gallery with ATS badges, theme swatches, font list, font size/margins/line-height sliders, drag section order) + sandboxed `srcdoc` iframe preview debounced 300 ms in `web/src/components/design/`
+- [X] T084 [US4] E2E design switching + creative warning in `web/e2e/design.spec.ts`
 
 ---
 

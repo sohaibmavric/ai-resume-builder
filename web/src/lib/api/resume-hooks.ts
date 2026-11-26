@@ -179,3 +179,30 @@ export function useRefreshResume(resumeId: string) {
     void queryClient.invalidateQueries({ queryKey: resumesKey });
   }, [queryClient, resumeId]);
 }
+
+/** Live preview HTML for an unsaved design (same renderer as the PDF). */
+export function usePreview(resumeId: string, design: Partial<DesignSettings> | null) {
+  const { api } = useAuth();
+  return useQuery({
+    queryKey: ['resume-preview', resumeId, design],
+    queryFn: () => api.post<string>(`/resumes/${resumeId}/preview`, { design }),
+    enabled: !!design,
+    placeholderData: (previous) => previous,
+    staleTime: 60_000,
+  });
+}
+
+export function useSaveDesign(resumeId: string, revisionNumber: number | undefined) {
+  const { api } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (design: DesignSettings) =>
+      api.put<ResumeDetail>(`/resumes/${resumeId}/design`, design, {
+        headers: revisionNumber ? { 'If-Match': String(revisionNumber) } : undefined,
+      }),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(resumeKey(resumeId), detail);
+      void queryClient.invalidateQueries({ queryKey: resumesKey });
+    },
+  });
+}

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { KeywordChips } from '@/components/jobs/keyword-chips';
+import { DesignPanel } from '@/components/resume/design-panel';
 import { ReviewPanel } from '@/components/resume/review-panel';
 import { ScoreGauge } from '@/components/resume/score';
 import { Button } from '@/components/ui/button';
@@ -51,7 +52,7 @@ export default function ResumeDetailPage() {
   const remove = useDeleteResume();
   const revision = resume?.revision ?? null;
   const { pdf, error: pdfError } = usePdf(id, revision?.id);
-  const [tab, setTab] = useState<'review' | 'preview'>('review');
+  const [tab, setTab] = useState<'review' | 'design' | 'preview'>('review');
 
   if (isLoading) return <p role="status">Loading…</p>;
   if (error || !resume || !revision)
@@ -151,7 +152,7 @@ export default function ResumeDetailPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div role="tablist" aria-label="Resume view" className="flex border-b border-slate-200">
-            {(['review', 'preview'] as const).map((t) => (
+            {(['review', 'design', 'preview'] as const).map((t) => (
               <button
                 key={t}
                 role="tab"
@@ -161,12 +162,15 @@ export default function ResumeDetailPage() {
                 onClick={() => setTab(t)}
                 className={`px-4 py-2.5 text-sm font-medium ${tab === t ? 'border-b-2 border-indigo-600 text-indigo-700' : 'text-slate-500 hover:text-slate-800'}`}
               >
-                {t === 'review' ? 'Review changes' : 'PDF preview'}
+                {t === 'review' ? 'Review changes' : t === 'design' ? 'Design' : 'PDF preview'}
               </button>
             ))}
           </div>
           <div id="panel-review" role="tabpanel" aria-labelledby="tab-review" hidden={tab !== 'review'}>
             <ReviewPanel resume={resume} />
+          </div>
+          <div id="panel-design" role="tabpanel" aria-labelledby="tab-design" hidden={tab !== 'design'}>
+            {tab === 'design' ? <DesignPanel resume={resume} /> : null}
           </div>
           <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" hidden={tab !== 'preview'} className="bg-slate-100">
             {pdf ? (
