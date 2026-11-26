@@ -70,7 +70,7 @@ function displayUrl(url: string): string {
 export function resolveDesign(
   design: Partial<DesignSettings> | undefined,
 ): DesignSettings {
-  const d = { ...DEFAULT_DESIGN, ...(design ?? {}) };
+  const d = { ...DEFAULT_DESIGN, ...design };
   return {
     ...d,
     templateId: findTemplate(d.templateId)

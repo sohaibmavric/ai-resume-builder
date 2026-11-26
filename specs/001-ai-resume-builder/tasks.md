@@ -112,36 +112,36 @@ templates, 8 themes, 8 fonts.
 **Independent Test**: seeded profile + JD → generate → score up, 0 fabricated claims, PDF text fully extractable.
 
 ### Tests (write first)
-- [ ] T048 [P] [US2] Fixtures: `backend/test/fixtures/jds/*.txt` (backend-engineer, product-manager, adversarial-missing-skills), agent fixtures `jd-analyzer.json`, `section-builder.json`, `bullet-writer.json` (incl. a fabricated-number and fabricated-skill case), `ats-optimizer.json`, `fact-check.json`
-- [ ] T049 [P] [US2] Failing unit tests MatchScoreService (weights, synonyms, determinism, placement) in `backend/src/matching/match-score.service.spec.ts`
-- [ ] T050 [P] [US2] Failing unit tests FabricationGuardrail (NUMBER_NOT_IN_SOURCE, SKILL_NOT_IN_PROFILE, UNKNOWN_PROPER_NOUN, FOREIGN_SOURCE_REF, UNKNOWN_ENTRY_ID; revert behavior) in `backend/src/ai/guardrails/fabrication.guardrail.spec.ts`
-- [ ] T051 [P] [US2] Failing unit tests TailoringPipelineService with FakeAgentRunner (ids validated, facts copied from profile, guardrail reverts, gaps never in content) in `backend/src/ai/tailoring/tailoring-pipeline.service.spec.ts`
-- [ ] T052 [P] [US2] Failing integration tests JD endpoints (create 202, duplicate 200, analysis, match, delete 409/cascade) and resume generation (202 → job → resume detail, quota 429, PDF download headers + filename) in `backend/test/integration/job-descriptions.int-spec.ts`, `backend/test/integration/resumes-generate.int-spec.ts`
-- [ ] T053 [P] [US2] ATS round-trip suite: for each ATS template × theme × font render fixture ResumeContent → PDF → pdfjs text → assert headings, name, contact, dates, every bullet in order; subset on PR, full via `TEST_ATS_FULL=1` in `backend/test/ats/round-trip.ats-spec.ts`
+- [X] T048 [P] [US2] Fixtures: `backend/test/fixtures/jds/*.txt` (backend-engineer, product-manager, adversarial-missing-skills), agent fixtures `jd-analyzer.json`, `section-builder.json`, `bullet-writer.json` (incl. a fabricated-number and fabricated-skill case), `ats-optimizer.json`, `fact-check.json`
+- [X] T049 [P] [US2] Failing unit tests MatchScoreService (weights, synonyms, determinism, placement) in `backend/src/matching/match-score.service.spec.ts`
+- [X] T050 [P] [US2] Failing unit tests FabricationGuardrail (NUMBER_NOT_IN_SOURCE, SKILL_NOT_IN_PROFILE, UNKNOWN_PROPER_NOUN, FOREIGN_SOURCE_REF, UNKNOWN_ENTRY_ID; revert behavior) in `backend/src/ai/guardrails/fabrication.guardrail.spec.ts`
+- [X] T051 [P] [US2] Failing unit tests TailoringPipelineService with FakeAgentRunner (ids validated, facts copied from profile, guardrail reverts, gaps never in content) in `backend/src/ai/tailoring/tailoring-pipeline.service.spec.ts`
+- [X] T052 [P] [US2] Failing integration tests JD endpoints (create 202, duplicate 200, analysis, match, delete 409/cascade) and resume generation (202 → job → resume detail, quota 429, PDF download headers + filename) in `backend/test/integration/job-descriptions.int-spec.ts`, `backend/test/integration/resumes-generate.int-spec.ts`
+- [X] T053 [P] [US2] ATS round-trip suite: for each ATS template × theme × font render fixture ResumeContent → PDF → pdfjs text → assert headings, name, contact, dates, every bullet in order; subset on PR, full via `TEST_ATS_FULL=1` in `backend/test/ats/round-trip.ats-spec.ts`
 
 ### Implementation — analysis & scoring
-- [ ] T054 [US2] Migration + entity `job_descriptions` (unique user+text_hash) in `backend/src/database/migrations/`, `backend/src/job-descriptions/entities/`
-- [ ] T055 [P] [US2] Zod `JdAnalysis` + JdAnalyzerAgent (prompt `backend/src/ai/prompts/jd-analyzer.md` from resume-ats-optimizer Step 1) in `backend/src/ai/agents/jd-analyzer.agent.ts`
-- [ ] T056 [US2] MatchScoreService + ProfileTextBuilder (profile → corpus with section placement) in `backend/src/matching/`
-- [ ] T057 [US2] JobDescriptionsService + analyze job handler + controller (`/job-descriptions` CRUD, reanalyze, live match) in `backend/src/job-descriptions/`
+- [X] T054 [US2] Migration + entity `job_descriptions` (unique user+text_hash) in `backend/src/database/migrations/`, `backend/src/job-descriptions/entities/`
+- [X] T055 [P] [US2] Zod `JdAnalysis` + JdAnalyzerAgent (prompt `backend/src/ai/prompts/jd-analyzer.md` from resume-ats-optimizer Step 1) in `backend/src/ai/agents/jd-analyzer.agent.ts`
+- [X] T056 [US2] MatchScoreService + ProfileTextBuilder (profile → corpus with section placement) in `backend/src/matching/`
+- [X] T057 [US2] JobDescriptionsService + analyze job handler + controller (`/job-descriptions` CRUD, reanalyze, live match) in `backend/src/job-descriptions/`
 
 ### Implementation — rendering
-- [ ] T058 [P] [US2] Catalog: 6 templates (5 atsSafe + creative flagged), 8 themes, 8 fonts, defaults in `backend/src/rendering/catalog.ts`; `GET /design/catalog` in `backend/src/rendering/design.controller.ts`
-- [ ] T059 [US2] TemplateRenderer (Handlebars, partials, escaping, font-face from bundled woff2 as data URIs, theme CSS vars, design settings → CSS) in `backend/src/rendering/template-renderer.ts`
-- [ ] T060 [P] [US2] ATS templates `classic`, `modern`, `compact`, `executive`, `minimal` (`template.hbs` + `style.css`, single column, standard headings, contact in body) in `backend/src/rendering/templates/`
-- [ ] T061 [US2] PdfRenderer port + PlaywrightPdfRenderer (single pooled Chromium, setContent, page.pdf, page count via pdf-lib, metadata title/author/subject/keywords) + filename builder `Firstname_Lastname_Company_Role.pdf` in `backend/src/rendering/pdf/`
-- [ ] T062 [US2] FormatChecks (standard headings, contact in body, extraction round-trip on produced PDF, date consistency, length) in `backend/src/matching/format-checks.ts`
+- [X] T058 [P] [US2] Catalog: 6 templates (5 atsSafe + creative flagged), 8 themes, 8 fonts, defaults in `backend/src/rendering/catalog.ts`; `GET /design/catalog` in `backend/src/rendering/design.controller.ts`
+- [X] T059 [US2] TemplateRenderer (Handlebars, partials, escaping, font-face from bundled woff2 as data URIs, theme CSS vars, design settings → CSS) in `backend/src/rendering/template-renderer.ts`
+- [X] T060 [P] [US2] ATS templates `classic`, `modern`, `compact`, `executive`, `minimal` (`template.hbs` + `style.css`, single column, standard headings, contact in body) in `backend/src/rendering/templates/`
+- [X] T061 [US2] PdfRenderer port + PlaywrightPdfRenderer (single pooled Chromium, setContent, page.pdf, page count via pdf-lib, metadata title/author/subject/keywords) + filename builder `Firstname_Lastname_Company_Role.pdf` in `backend/src/rendering/pdf/`
+- [X] T062 [US2] FormatChecks (standard headings, contact in body, extraction round-trip on produced PDF, date consistency, length) in `backend/src/matching/format-checks.ts`
 
 ### Implementation — tailoring
-- [ ] T063 [US2] Migration + entities `tailored_resumes`, `resume_revisions` (insert-only repository) in `backend/src/database/migrations/`, `backend/src/resumes/entities/`
-- [ ] T064 [P] [US2] Zod `SectionPlan`, `BulletRewrite`, `ResumeContent`, `DesignSettings` schemas in `backend/src/ai/schemas/`
-- [ ] T065 [P] [US2] Prompts distilled from skills: `section-builder.md` (resume-section-builder), `bullet-writer.md` (resume-bullet-writer + ats keyword placement), `ats-optimizer.md` (resume-ats-optimizer), `fact-check.md`, shared `truthfulness-rules.md` in `backend/src/ai/prompts/`
-- [ ] T066 [P] [US2] SectionBuilderAgent, BulletWriterAgent (with FactCheckAgent `outputGuardrails`), AtsOptimizerAgent, FactCheckAgent in `backend/src/ai/agents/`
-- [ ] T067 [US2] FabricationGuardrail (deterministic rules per contracts/agents.md) in `backend/src/ai/guardrails/fabrication.guardrail.ts`
-- [ ] T068 [US2] ContentAssembler (profile facts by id + AI text → ResumeContent, standard section titles) and ProfileDigest builder in `backend/src/ai/tailoring/`
-- [ ] T069 [US2] PageFitService (render → count → font step-down → trim lowest relevance → condense older roles → record `omitted`, max 5 passes) in `backend/src/ai/tailoring/page-fit.service.ts`
-- [ ] T070 [US2] TailoringPipelineService (steps 1–9 in plan) + `tailor_resume` job handler in `backend/src/ai/tailoring/`
-- [ ] T071 [US2] ResumesService + ResumesController: `POST /resumes`, `GET /resumes`, `GET /resumes/:id`, `GET /resumes/:id/pdf` (current or `revisionId`) in `backend/src/resumes/`
+- [X] T063 [US2] Migration + entities `tailored_resumes`, `resume_revisions` (insert-only repository) in `backend/src/database/migrations/`, `backend/src/resumes/entities/`
+- [X] T064 [P] [US2] Zod `SectionPlan`, `BulletRewrite`, `ResumeContent`, `DesignSettings` schemas in `backend/src/ai/schemas/`
+- [X] T065 [P] [US2] Prompts distilled from skills: `section-builder.md` (resume-section-builder), `bullet-writer.md` (resume-bullet-writer + ats keyword placement), `ats-optimizer.md` (resume-ats-optimizer), `fact-check.md`, shared `truthfulness-rules.md` in `backend/src/ai/prompts/`
+- [X] T066 [P] [US2] SectionBuilderAgent, BulletWriterAgent (with FactCheckAgent `outputGuardrails`), AtsOptimizerAgent, FactCheckAgent in `backend/src/ai/agents/`
+- [X] T067 [US2] FabricationGuardrail (deterministic rules per contracts/agents.md) in `backend/src/ai/guardrails/fabrication.guardrail.ts`
+- [X] T068 [US2] ContentAssembler (profile facts by id + AI text → ResumeContent, standard section titles) and ProfileDigest builder in `backend/src/ai/tailoring/`
+- [X] T069 [US2] PageFitService (render → count → font step-down → trim lowest relevance → condense older roles → record `omitted`, max 5 passes) in `backend/src/ai/tailoring/page-fit.service.ts`
+- [X] T070 [US2] TailoringPipelineService (steps 1–9 in plan) + `tailor_resume` job handler in `backend/src/ai/tailoring/`
+- [X] T071 [US2] ResumesService + ResumesController: `POST /resumes`, `GET /resumes`, `GET /resumes/:id`, `GET /resumes/:id/pdf` (current or `revisionId`) in `backend/src/resumes/`
 
 ### Implementation — web
 - [ ] T072 [P] [US2] Web JD pages: paste form, list, detail with keyword chips by category, initial score gauge, gaps with "add to profile" link in `web/src/app/(app)/jobs/`

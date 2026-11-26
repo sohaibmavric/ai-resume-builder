@@ -169,9 +169,20 @@ export class JobDescriptionsService {
     return { jobId: job.id, subjectId: jd.id };
   }
 
-  async remove(userId: string, id: string): Promise<void> {
+  /** A JD with tailored resumes is kept unless the caller explicitly cascades (data-model: ON DELETE RESTRICT). */
+  async remove(userId: string, id: string, cascade = false): Promise<void> {
     const jd = await this.findOwned(userId, id);
-    await this.jds.delete({ id: jd.id, userId });
+    await this.jds.manager.transaction(async (manager) => {
+      const [{ n }] = (await manager.query('SELECT count(*)::int AS n FROM tailored_resumes WHERE job_description_id = $1 AND user_id = $2', [
+        jd.id,
+        userId,
+      ])) as Array<{ n: number }>;
+      if (n > 0 && !cascade) {
+        throw new ApiException(409, 'JD_IN_USE', `${n} resume(s) were tailored to this job. Delete them too with ?cascade=true.`);
+      }
+      if (n > 0) await manager.query('DELETE FROM tailored_resumes WHERE job_description_id = $1 AND user_id = $2', [jd.id, userId]);
+      await manager.delete(JobDescription, { id: jd.id, userId });
+    });
   }
 
   private summary(jd: JobDescription): JobDescriptionSummary {

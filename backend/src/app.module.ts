@@ -14,6 +14,7 @@ import { JobDescriptionsModule } from './job-descriptions/job-descriptions.modul
 import { JobsModule } from './jobs/jobs.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { RenderingModule } from './rendering/rendering.module.js';
+import { ResumesModule } from './resumes/resumes.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -50,6 +51,7 @@ import { UsersModule } from './users/users.module.js';
     UploadsModule,
     JobDescriptionsModule,
     RenderingModule,
+    ResumesModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

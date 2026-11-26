@@ -11,19 +11,15 @@ import {
   type TestApp,
 } from './helpers/test-app.js';
 
-class NoopHandler implements JobHandler {
-  readonly type = 'analyze_jd' as const;
-  async handle() {
-    return { ok: true };
-  }
-}
+/** Creating a JD runs a real analyze_jd job (fake analyzer), giving the account some AI activity. */
+const JD_TEXT =
+  'Senior Backend Engineer. Requirements: TypeScript, PostgreSQL, Kubernetes, AWS and strong communication skills for our payments platform.';
 
 describe('Account data ownership (integration)', () => {
   let t: TestApp;
 
   beforeAll(async () => {
     t = await createTestApp();
-    t.app.get(JobHandlerRegistry).register(new NoopHandler());
   });
 
   afterAll(async () => {
@@ -33,7 +29,12 @@ describe('Account data ownership (integration)', () => {
   describe('GET /me/export', () => {
     it('returns a downloadable JSON export with the account and every module section, without secrets', async () => {
       const user = await registerUser(t);
-      await t.app.get(JobsService).enqueue(user.userId, 'analyze_jd');
+      await t
+        .http()
+        .post('/api/v1/job-descriptions')
+        .set('Authorization', `Bearer ${user.accessToken}`)
+        .send({ text: JD_TEXT })
+        .expect(202);
       await t.app.get(JobsService).waitForIdle();
 
       const res = await t
@@ -80,7 +81,12 @@ describe('Account data ownership (integration)', () => {
     it('permanently deletes the account, its jobs and its sign-in tokens, and leaves other users alone', async () => {
       const victim = await registerUser(t);
       const bystander = await registerUser(t);
-      await t.app.get(JobsService).enqueue(victim.userId, 'analyze_jd');
+      await t
+        .http()
+        .post('/api/v1/job-descriptions')
+        .set('Authorization', `Bearer ${victim.accessToken}`)
+        .send({ text: JD_TEXT })
+        .expect(202);
       await t.app.get(JobsService).waitForIdle();
 
       await t

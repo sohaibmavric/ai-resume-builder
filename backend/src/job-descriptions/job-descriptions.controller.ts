@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Res,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
@@ -92,7 +93,8 @@ export class JobDescriptionsController {
   async remove(
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: idSchema }) id: string,
+    @Query('cascade', { schema: z.stringbool().optional() }) cascade?: boolean,
   ): Promise<void> {
-    await this.jds.remove(user.id, id);
+    await this.jds.remove(user.id, id, cascade ?? false);
   }
 }
