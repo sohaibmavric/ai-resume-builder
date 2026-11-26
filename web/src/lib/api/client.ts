@@ -89,6 +89,23 @@ export class ApiClient {
     return this.request<T>(path, { ...options, method: 'DELETE' });
   }
 
+  /** Binary download (e.g. PDF) with the same auth + refresh behaviour as JSON requests. */
+  async blob(path: string): Promise<{ blob: Blob; filename: string | null }> {
+    let res = await this.send(path, { method: 'GET' });
+    if (res.status === 401) {
+      const session = await this.refresh();
+      if (!session) {
+        this.unauthenticatedHandler?.();
+        throw await ApiError.fromResponse(res);
+      }
+      res = await this.send(path, { method: 'GET' });
+    }
+    if (!res.ok) throw await ApiError.fromResponse(res);
+    const disposition = res.headers.get('content-disposition') ?? '';
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? null;
+    return { blob: await res.blob(), filename };
+  }
+
   /** Exchanges the refresh cookie for a new session. Concurrent callers share one network call. */
   refresh(): Promise<AuthSession | null> {
     if (!this.refreshing) {

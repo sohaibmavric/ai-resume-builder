@@ -15,7 +15,8 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
   app.use(helmet());
   app.use(cookieParser());
   app.set('trust proxy', 1);
-  app.enableCors({ origin: env.CORS_ORIGIN.split(','), credentials: true });
+  // Content-Disposition must be exposed or the web app cannot read download filenames cross-origin.
+  app.enableCors({ origin: env.CORS_ORIGIN.split(','), credentials: true, exposedHeaders: ['Content-Disposition'] });
   app.useGlobalPipes(createValidationPipe());
   app.enableShutdownHooks();
 }

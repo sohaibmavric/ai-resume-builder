@@ -144,9 +144,9 @@ templates, 8 themes, 8 fonts.
 - [X] T071 [US2] ResumesService + ResumesController: `POST /resumes`, `GET /resumes`, `GET /resumes/:id`, `GET /resumes/:id/pdf` (current or `revisionId`) in `backend/src/resumes/`
 
 ### Implementation — web
-- [ ] T072 [P] [US2] Web JD pages: paste form, list, detail with keyword chips by category, initial score gauge, gaps with "add to profile" link in `web/src/app/(app)/jobs/`
-- [ ] T073 [P] [US2] Web generate flow: options (target pages, template/theme/font pickers from catalog), job progress, result view with before/after score, ATS report, guardrail notices, omitted items, PDF download in `web/src/app/(app)/resumes/[id]/page.tsx` and `web/src/components/resume/`
-- [ ] T074 [US2] E2E (AI_FAKE): paste JD → generate → download PDF → assert filename + text contains headings in `web/e2e/tailor.spec.ts`
+- [X] T072 [P] [US2] Web JD pages: paste form, list, detail with keyword chips by category, initial score gauge, gaps with "add to profile" link in `web/src/app/(app)/jobs/`
+- [X] T073 [P] [US2] Web generate flow: options (target pages, template/theme/font pickers from catalog), job progress, result view with before/after score, ATS report, guardrail notices, omitted items, PDF download in `web/src/app/(app)/resumes/[id]/page.tsx` and `web/src/components/resume/`
+- [X] T074 [US2] E2E (AI_FAKE): paste JD → generate → download PDF → assert filename + text contains headings in `web/e2e/tailor.spec.ts`
 
 **Checkpoint**: MVP complete (US6 + US1 + US2).
 
