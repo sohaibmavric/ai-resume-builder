@@ -18,6 +18,8 @@ export const envSchema = z.object({
   REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(7),
   COOKIE_SECURE: booleanFromString,
   CORS_ORIGIN: z.string().default('http://localhost:3100'),
+  /** Number of reverse proxies in front of the API (0 = trust none). */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().positive().default(120),
   THROTTLE_LOGIN_LIMIT: z.coerce.number().int().positive().default(5),
   THROTTLE_REGISTER_LIMIT: z.coerce.number().int().positive().default(3),

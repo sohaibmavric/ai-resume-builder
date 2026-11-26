@@ -47,6 +47,8 @@ export class TailorResumeHandler implements JobHandler {
       },
       context,
     );
+    // A timed-out job must not create a resume after it was marked failed.
+    if (context.signal.aborted) throw new JobError('TIMEOUT');
     await context.setProgress('saving');
     const saved = await this.resumes.saveGenerated(
       job.userId,

@@ -9,6 +9,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { clearRefreshCookie } from '../auth/refresh-cookie.js';
@@ -44,6 +45,8 @@ export class AccountController {
 
   @Delete()
   @HttpCode(204)
+  // Password-confirmed: throttle like sign-in to stop password guessing with a stolen access token.
+  @Throttle({ default: { limit: () => Number(process.env.THROTTLE_LOGIN_LIMIT ?? 5), ttl: 60_000 } })
   async delete(
     @CurrentUser() user: AuthUser,
     @Body({ schema: deleteAccountSchema })

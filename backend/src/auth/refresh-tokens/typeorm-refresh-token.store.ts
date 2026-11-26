@@ -5,6 +5,9 @@ import {
   type RefreshTokenStore,
 } from '@nestjs/authentication';
 import { DataSource, IsNull, LessThan } from 'typeorm';
+
+/** Families cannot outlive the absolute refresh lifetime (90d), so older revocations are no longer needed. */
+const REVOCATION_RETENTION_MS = 91 * 24 * 60 * 60 * 1000;
 import {
   RefreshTokenEntity,
   RefreshTokenFamilyRevocationEntity,
@@ -39,6 +42,7 @@ export class TypeOrmRefreshTokenStore implements RefreshTokenStore {
   async saveRefreshToken(record: RefreshTokenRecord): Promise<void> {
     // Keep the table bounded: families past their absolute expiry are useless.
     await this.tokens.delete({ familyExpiresAt: LessThan(record.createdAt) });
+    await this.revocations.delete({ revokedAt: LessThan(new Date(record.createdAt.getTime() - REVOCATION_RETENTION_MS)) });
     const row = this.tokens.create({
       id: record.id,
       familyId: record.familyId,

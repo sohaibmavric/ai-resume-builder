@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { FakeAgentRunner } from '../../src/ai/ports/fake-agent-runner.js';
 import { JobError } from '../../src/jobs/job-handler.js';
 import { JobsService } from '../../src/jobs/jobs.service.js';
+import { UploadsService } from '../../src/uploads/uploads.service.js';
 import { expectHiddenFromOtherUser } from './helpers/isolation.js';
 import {
   createTestApp,
@@ -245,7 +246,7 @@ describe('Uploads (integration)', () => {
       .expect(200);
     expect(file.headers['content-type']).toBe('application/pdf');
     expect(file.headers['content-disposition']).toBe(
-      'attachment; filename="sample-swe.pdf"',
+      'attachment; filename=sample-swe.pdf',
     );
     expect(
       Buffer.compare(file.body as Buffer, await fixture('sample-swe.pdf')),
@@ -308,5 +309,21 @@ describe('Uploads (integration)', () => {
     await expect(readFile(storagePath)).rejects.toMatchObject({
       code: 'ENOENT',
     });
+  });
+
+  it('recovers uploads stuck in "parsing" after a restart, and reparse sets status before enqueue (review #6)', async () => {
+    const u = await registerUser(t);
+    const { id } = await uploadAndParse(u);
+    await t.dataSource.query(`UPDATE resume_uploads SET status = 'parsing' WHERE id = $1`, [id]);
+    await t.http().post(`/api/v1/uploads/${id}/reparse`).set(auth(u)).expect(409);
+    await t.app.get(UploadsService).onApplicationBootstrap();
+    const reset = await t.http().get(`/api/v1/uploads/${id}`).set(auth(u)).expect(200);
+    expect(reset.body).toMatchObject({ status: 'failed', errorCode: 'INTERRUPTED' });
+    // A parse that fails immediately must stay failed (no late "parsing" overwrite).
+    fake.respondWith('resume_parser', () => new JobError('AI_FAILED'));
+    await t.http().post(`/api/v1/uploads/${id}/reparse`).set(auth(u)).expect(202);
+    await jobs.waitForIdle();
+    const failed = await t.http().get(`/api/v1/uploads/${id}`).set(auth(u)).expect(200);
+    expect(failed.body).toMatchObject({ status: 'failed', errorCode: 'AI_FAILED' });
   });
 });

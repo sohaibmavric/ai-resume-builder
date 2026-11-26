@@ -23,118 +23,270 @@ export interface GuardrailViolation {
 export interface EntrySources {
   title: string;
   company: string;
+  /** ISO dates of the role; only their years are usable as numbers (never day/month parts). */
   dates: string[];
   bullets: string[];
   skillsUsed: string[];
 }
 
 /** Words that are capitalized for grammar, not because they name an entity. */
-const COMMON_CAPITALIZED = new Set(
-  [
-    'i',
-    'a',
-    'an',
-    'the',
-    'and',
-    'or',
-    'for',
-    'with',
-    'by',
-    'to',
-    'of',
-    'in',
-    'on',
-    'at',
-    'from',
-    'as',
-    'via',
-    'jan',
-    'january',
-    'feb',
-    'february',
-    'mar',
-    'march',
-    'apr',
-    'april',
-    'may',
-    'jun',
-    'june',
-    'jul',
-    'july',
-    'aug',
-    'august',
-    'sep',
-    'sept',
-    'september',
-    'oct',
-    'october',
-    'nov',
-    'november',
-    'dec',
-    'december',
-    'q1',
-    'q2',
-    'q3',
-    'q4',
-    'api',
-    'apis',
-    'ui',
-    'ux',
-    'kpi',
-    'kpis',
-    'roi',
-    'sla',
-    'slas',
-    'okr',
-    'okrs',
-    'mvp',
-    'saas',
-    'b2b',
-    'b2c',
-    'ci',
-    'cd',
-    'qa',
-    'sdk',
-    'sdks',
-    'cli',
-    'crm',
-    'erp',
-    'hr',
-    'it',
-    'ml',
-    'ai',
-    'llm',
-    'llms',
-    'etl',
-    'p95',
-    'p99',
-    'us',
-    'eu',
-  ].map((w) => w.toLowerCase()),
-);
+const COMMON_CAPITALIZED = new Set([
+  'i',
+  'a',
+  'an',
+  'the',
+  'and',
+  'or',
+  'for',
+  'with',
+  'by',
+  'to',
+  'of',
+  'in',
+  'on',
+  'at',
+  'from',
+  'as',
+  'via',
+  'jan',
+  'january',
+  'feb',
+  'february',
+  'mar',
+  'march',
+  'apr',
+  'april',
+  'may',
+  'jun',
+  'june',
+  'jul',
+  'july',
+  'aug',
+  'august',
+  'sep',
+  'sept',
+  'september',
+  'oct',
+  'october',
+  'nov',
+  'november',
+  'dec',
+  'december',
+  'q1',
+  'q2',
+  'q3',
+  'q4',
+  'api',
+  'apis',
+  'ui',
+  'ux',
+  'kpi',
+  'kpis',
+  'roi',
+  'sla',
+  'slas',
+  'okr',
+  'okrs',
+  'mvp',
+  'saas',
+  'b2b',
+  'b2c',
+  'ci',
+  'cd',
+  'qa',
+  'sdk',
+  'sdks',
+  'cli',
+  'crm',
+  'erp',
+  'hr',
+  'it',
+  'ml',
+  'ai',
+  'llm',
+  'llms',
+  'etl',
+  'p95',
+  'p99',
+  'us',
+  'eu',
+]);
 
-/** "$18K" → "18k", "40%" → "40", "2,000" → "2000", "1.5M" → "1.5m". */
-function numberTokens(text: string): string[] {
-  const out: string[] = [];
-  for (const m of text.matchAll(
-    /\$?\s?(\d[\d,]*(?:\.\d+)?)\s?(k|m|b|bn|x)?(?![\w])/gi,
-  )) {
+/**
+ * Words that state a quantity without digits. A rewrite may only use one if a source uses the same word.
+ * ("one" is excluded: "one of the…" is grammar, not a claim.)
+ */
+const NUMBER_WORDS = new Set([
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
+  'thirty',
+  'forty',
+  'fifty',
+  'sixty',
+  'seventy',
+  'eighty',
+  'ninety',
+  'hundred',
+  'hundreds',
+  'thousand',
+  'thousands',
+  'million',
+  'millions',
+  'billion',
+  'billions',
+  'dozen',
+  'dozens',
+  'score',
+  'scores',
+  'double',
+  'doubled',
+  'doubling',
+  'triple',
+  'tripled',
+  'tripling',
+  'quadrupled',
+  'halved',
+  'twofold',
+  'threefold',
+  'fourfold',
+  'fivefold',
+  'tenfold',
+  'decade',
+  'decades',
+  'twice',
+  'thrice',
+]);
+
+/** Generic words a skill-group label may use ("Cloud & DevOps", "Languages", "Core strengths"). */
+const LABEL_WORDS = new Set([
+  'skills',
+  'skill',
+  'technical',
+  'technologies',
+  'technology',
+  'tools',
+  'tool',
+  'platforms',
+  'platform',
+  'languages',
+  'language',
+  'programming',
+  'frameworks',
+  'framework',
+  'libraries',
+  'cloud',
+  'devops',
+  'infrastructure',
+  'data',
+  'databases',
+  'database',
+  'storage',
+  'backend',
+  'frontend',
+  'web',
+  'mobile',
+  'testing',
+  'quality',
+  'security',
+  'analytics',
+  'ai',
+  'ml',
+  'machine',
+  'learning',
+  'soft',
+  'strengths',
+  'strength',
+  'leadership',
+  'management',
+  'methodologies',
+  'methods',
+  'practices',
+  'domain',
+  'industry',
+  'business',
+  'core',
+  'other',
+  'additional',
+  'key',
+  'professional',
+  'interpersonal',
+  'communication',
+  'design',
+  'engineering',
+  'systems',
+  'operations',
+  'and',
+  'the',
+]);
+
+const MAGNITUDE: Record<string, number> = {
+  k: 1e3,
+  thousand: 1e3,
+  m: 1e6,
+  mm: 1e6,
+  mn: 1e6,
+  million: 1e6,
+  b: 1e9,
+  bn: 1e9,
+  billion: 1e9,
+};
+
+interface Quantity {
+  /** Canonical comparison key: numeric value (with magnitude applied), "x" suffix for multipliers. */
+  key: string;
+  /** The number as written, without magnitude ("40" for "40 million"). */
+  core: string;
+  hasMagnitude: boolean;
+  /** Followed by year/years/yr/yrs (incl. "12-year"). */
+  isYears: boolean;
+  raw: string;
+}
+
+/** Every quantity in a text: "$18K", "2 million", "40%", "3x", "10th", "12-year", "1,200". */
+export function quantities(text: string): Quantity[] {
+  const out: Quantity[] = [];
+  const re =
+    /\$?(\d[\d,]*(?:\.\d+)?)(?:\s*-\s*|\s*)?(st|nd|rd|th|k|mm|mn|m|bn|b|x|thousand|million|billion)?(?![\p{L}\d])(\+?\s*-?\s*(?:years?|yrs?)\b)?/giu;
+  for (const m of text.matchAll(re)) {
     const core = m[1]!.replace(/,/g, '');
-    const suffix = (m[2] ?? '').toLowerCase().replace('bn', 'b');
-    out.push(core + suffix);
+    const suffix = (m[2] ?? '').toLowerCase();
+    const multiplier = MAGNITUDE[suffix];
+    const value = Number(core) * (multiplier ?? 1);
+    out.push({
+      key:
+        suffix === 'x'
+          ? `${core}x`
+          : String(Number.isFinite(value) ? value : core),
+      core,
+      hasMagnitude: multiplier !== undefined,
+      isYears: !!m[3],
+      raw: m[0].trim(),
+    });
   }
   return out;
 }
 
-function numbersAllowed(sources: string[]): Set<string> {
-  const allowed = new Set<string>();
-  for (const s of sources) {
-    for (const n of numberTokens(s)) {
-      allowed.add(n);
-      allowed.add(n.replace(/[kmbx]$/, ''));
-    }
-  }
-  return allowed;
+function numberWords(text: string): string[] {
+  return normalizeText(text)
+    .split(/[\s/-]+/)
+    .filter((w) => NUMBER_WORDS.has(w));
 }
 
 /** Lexicon skills mentioned in a text. */
@@ -157,13 +309,13 @@ function wordSet(texts: string[]): Set<string> {
   return set;
 }
 
-/** Capitalized words that are not sentence-initial: candidate entity names (employers, products, people). */
+/** Capitalized words (any script) that are not sentence-initial: candidate entity names. */
 function properNounCandidates(text: string): string[] {
   const out: string[] = [];
   const tokens = text.split(/\s+/);
   tokens.forEach((raw, i) => {
-    const word = raw.replace(/^[("'“‘]+|[)"'”’.,;:!?]+$/g, '');
-    if (!/^[A-Z][A-Za-z0-9+#.&-]*$/.test(word)) return;
+    const word = raw.replace(/^[("'“‘]+|[)"'”’.,;:!?]+$/gu, '');
+    if (!/^\p{Lu}[\p{L}\p{N}+#.&-]*$/u.test(word)) return;
     const prev = tokens[i - 1] ?? '';
     const sentenceStart = i === 0 || /[.:;!?]$/.test(prev);
     if (sentenceStart) return;
@@ -190,8 +342,11 @@ export class FabricationGuardrail {
       ...sources.bullets,
       ...sources.skillsUsed,
     ];
+    const years = sources.dates
+      .map((d) => d.slice(0, 4))
+      .filter((y) => /^\d{4}$/.test(y));
     return [
-      ...this.numbers(text, [...sourceTexts, ...sources.dates], null),
+      ...this.numbers(text, [...sourceTexts, ...years], null),
       ...this.skills(text, sourceTexts),
       ...this.properNouns(text, [...sourceTexts, ...profileVocabulary]),
     ];
@@ -214,33 +369,78 @@ export class FabricationGuardrail {
     ];
   }
 
+  /** Short free text (e.g. a skill-group label) must not introduce anything the profile does not contain. */
+  checkLabel(
+    text: string,
+    profileCorpus: string[],
+    profileVocabulary: string[],
+  ): GuardrailViolation[] {
+    const vocabulary = wordSet([...profileCorpus, ...profileVocabulary]);
+    const lexicon = new Set(
+      SKILLS_LEXICON.flatMap(({ term }) => term.split(' ')),
+    );
+    const unknownWords = normalizeText(text)
+      .split(/[\s/&,+-]+/)
+      .filter(
+        (w) =>
+          w &&
+          !LABEL_WORDS.has(w) &&
+          !vocabulary.has(w) &&
+          !vocabulary.has(w.replace(/s$/, '')) &&
+          !lexicon.has(w),
+      );
+    return [
+      ...this.numbers(text, profileCorpus, null),
+      // Category words ("DevOps", "Machine Learning") are labels here, not claimed skills.
+      ...this.skills(text, profileCorpus).filter((v) => !/"(.+)"/.exec(v.detail)?.[1]?.split(' ').every((w) => LABEL_WORDS.has(w))),
+      ...unknownWords.map((w) => ({
+        rule: 'UNKNOWN_PROPER_NOUN' as const,
+        detail: `"${w}" in a section label is not in your profile`,
+      })),
+    ];
+  }
+
   private numbers(
     text: string,
     sources: string[],
     maxYears: number | null,
   ): GuardrailViolation[] {
-    const allowed = numbersAllowed(sources);
+    const sourceQuantities = sources.flatMap(quantities);
+    const allowedKeys = new Set(sourceQuantities.map((q) => q.key));
+    // A bare number in the source ("40%", "12 services") vouches for the same bare number only.
+    const allowedCores = new Set(
+      sourceQuantities.filter((q) => !q.hasMagnitude).map((q) => q.core),
+    );
     const violations: GuardrailViolation[] = [];
-    for (const m of text.matchAll(
-      /\$?\s?(\d[\d,]*(?:\.\d+)?)\s?(k|m|b|bn|x)?(\+)?(\s+years?)?(?![\w])/gi,
-    )) {
-      const core = m[1]!.replace(/,/g, '');
-      const suffix = (m[2] ?? '').toLowerCase().replace('bn', 'b');
+
+    for (const q of quantities(text)) {
       // Year claims are judged only against actual experience: "12 years" must not pass because "12 services" exists.
-      if (maxYears !== null && m[4]) {
-        if (Number(core) <= Math.floor(maxYears)) continue;
+      if (maxYears !== null && q.isYears) {
+        if (Number(q.core) <= Math.floor(maxYears)) continue;
         violations.push({
           rule: 'NUMBER_NOT_IN_SOURCE',
-          detail: `"${m[0].trim()}" exceeds your experience (${Math.floor(maxYears)} years)`,
+          detail: `"${q.raw}" exceeds your experience (${Math.floor(maxYears)} years)`,
         });
         continue;
       }
-      if (allowed.has(core + suffix) || (!suffix && allowed.has(core)))
+      if (
+        allowedKeys.has(q.key) ||
+        (!q.hasMagnitude && !q.key.endsWith('x') && allowedCores.has(q.core))
+      )
         continue;
       violations.push({
         rule: 'NUMBER_NOT_IN_SOURCE',
-        detail: `"${m[0].trim()}" does not appear in your profile`,
+        detail: `"${q.raw}" does not appear in your profile`,
       });
+    }
+
+    const sourceWords = new Set(sources.flatMap(numberWords));
+    for (const word of new Set(numberWords(text))) {
+      if (!sourceWords.has(word))
+        violations.push({
+          rule: 'NUMBER_NOT_IN_SOURCE',
+          detail: `"${word}" states a quantity your profile does not`,
+        });
     }
     if (
       /~\s?\d|approx(?:\.|imately)?\s+\d|about\s+\d|nearly\s+\d|over\s+\d|\d\s?\+\s?%/i.test(

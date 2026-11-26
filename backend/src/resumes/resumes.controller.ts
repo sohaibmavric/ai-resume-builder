@@ -113,8 +113,8 @@ export class ResumesController {
       id,
       revisionId,
     );
+    res.attachment(filename); // RFC 6266 encoding via the content-disposition package
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(buffer);

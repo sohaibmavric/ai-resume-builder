@@ -146,7 +146,7 @@ describe('Resume generation (integration)', () => {
       .expect(200);
     expect(pdf.headers['content-type']).toBe('application/pdf');
     expect(pdf.headers['content-disposition']).toBe(
-      'attachment; filename="Jordan_Rivera_PayCo_Senior_Backend_Engineer.pdf"',
+      'attachment; filename=Jordan_Rivera_PayCo_Senior_Backend_Engineer.pdf',
     );
     const text = await loadPdfText(new Uint8Array(pdf.body as Buffer));
     expect(text).toContain('Jordan Rivera');

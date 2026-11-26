@@ -1,4 +1,4 @@
-import { ApiClient } from './client';
+import { ApiClient, filenameFromDisposition } from './client';
 import { ApiError } from './errors';
 
 function json(status: number, body: unknown): Response {
@@ -77,5 +77,16 @@ describe('ApiClient', () => {
     const error = await client.post('/x', {}, { anonymous: true }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).fieldErrors()).toEqual({ email: 'bad' });
+  });
+});
+
+describe('filenameFromDisposition', () => {
+  it.each([
+    ['attachment; filename=Jordan_Rivera_PayCo.pdf', 'Jordan_Rivera_PayCo.pdf'],
+    ['attachment; filename="My Resume.pdf"', 'My Resume.pdf'],
+    ["attachment; filename=\"Jose.pdf\"; filename*=UTF-8''Jos%C3%A9.pdf", 'José.pdf'],
+    [null, null],
+  ])('%s → %s', (header, expected) => {
+    expect(filenameFromDisposition(header)).toBe(expected);
   });
 });

@@ -1,3 +1,4 @@
+import './load-env.js';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -14,9 +15,17 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
   app.setGlobalPrefix('api/v1');
   app.use(helmet());
   app.use(cookieParser());
-  app.set('trust proxy', 1);
-  // Content-Disposition must be exposed or the web app cannot read download filenames cross-origin.
-  app.enableCors({ origin: env.CORS_ORIGIN.split(','), credentials: true, exposedHeaders: ['Content-Disposition'] });
+  // Only trust X-Forwarded-For when deployed behind a known number of proxies; otherwise clients could spoof their
+  // IP and bypass the IP-keyed sign-in throttles.
+  if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
+  app.enableCors({
+    origin: env.CORS_ORIGIN.split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+    credentials: true,
+    // Content-Disposition must be exposed or the web app cannot read download filenames cross-origin.
+    exposedHeaders: ['Content-Disposition'],
+  });
   app.useGlobalPipes(createValidationPipe());
   app.enableShutdownHooks();
 }
@@ -28,26 +37,22 @@ async function bootstrap(): Promise<void> {
   const env = app.get<Env>(APP_ENV);
   configureApp(app, env);
 
-  const swagger = new DocumentBuilder()
-    .setTitle('AI Resume Builder API')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  SwaggerModule.setup(
-    'api/docs',
-    app,
-    SwaggerModule.createDocument(app, swagger),
-  );
+  if (env.NODE_ENV !== 'production') {
+    const swagger = new DocumentBuilder()
+      .setTitle('AI Resume Builder API')
+      .setVersion('0.1.0')
+      .addBearerAuth()
+      .build();
+    SwaggerModule.setup(
+      'api/docs',
+      app,
+      SwaggerModule.createDocument(app, swagger),
+    );
+  }
 
   await app.listen(env.PORT);
 }
 
 if (process.env.NODE_ENV !== 'test') {
-  // Local development: load backend/.env when present (real environment variables win).
-  try {
-    process.loadEnvFile();
-  } catch {
-    // No env file: rely on the process environment (containers, CI).
-  }
   await bootstrap();
 }

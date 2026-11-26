@@ -101,9 +101,7 @@ export class ApiClient {
       res = await this.send(path, { method: 'GET' });
     }
     if (!res.ok) throw await ApiError.fromResponse(res);
-    const disposition = res.headers.get('content-disposition') ?? '';
-    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? null;
-    return { blob: await res.blob(), filename };
+    return { blob: await res.blob(), filename: filenameFromDisposition(res.headers.get('content-disposition')) };
   }
 
   /** Exchanges the refresh cookie for a new session. Concurrent callers share one network call. */
@@ -156,4 +154,18 @@ export class ApiClient {
     const type = res.headers.get('content-type') ?? '';
     return (type.includes('application/json') ? res.json() : res.text()) as Promise<T>;
   }
+}
+
+/** RFC 6266: prefers filename*=UTF-8''…, then filename="…" or an unquoted token. */
+export function filenameFromDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const extended = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header)?.[1];
+  if (extended) {
+    try {
+      return decodeURIComponent(extended.trim());
+    } catch {
+      // fall through to the plain parameter
+    }
+  }
+  return /filename\s*=\s*"([^"]*)"/i.exec(header)?.[1] ?? /filename\s*=\s*([^;\s]+)/i.exec(header)?.[1] ?? null;
 }

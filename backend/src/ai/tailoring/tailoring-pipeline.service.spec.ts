@@ -395,6 +395,38 @@ describe('TailoringPipelineService', () => {
     expect(JSON.stringify(noFactCheck.content)).not.toContain('Successfully');
   });
 
+  it('runs the semantic fact check on an AI summary and keeps the original when it fails (review #3)', async () => {
+    agents.respondWith('section_builder', () => ({
+      careerStage: 'senior',
+      sectionOrder: ['summary', 'experience'],
+      summary: { text: 'Engineering leader who drove company-wide platform strategy.', sourceIds: ['s1', 'not-a-real-id'] },
+      experiences: [{ entryId: 'e1', relevance: 1, maxBullets: 2, condense: false }, { entryId: 'e2', relevance: 0.5, maxBullets: 1, condense: false }],
+      skillGroups: [{ label: 'Kafka & Spark', skillIds: ['k0'] }],
+      projects: [],
+      educationIds: [],
+      certificationIds: [],
+      itemIds: [],
+    }));
+    agents.respondWith('fact_check', () => ({ supported: false, issues: [{ bulletIndex: 0, claim: 'company-wide strategy', reason: 'scope inflation' }] }));
+    const result = await run();
+    expect(result.content.summary?.text).toBe('Backend engineer building APIs in TypeScript and Go.');
+    expect(result.guardrailReport.violations.some((v) => v.path === 'summary' && v.rule === 'FACT_CHECK')).toBe(true);
+    // AI skill-group labels are checked too.
+    const skills = result.content.sections.find((s) => s.kind === 'skills');
+    if (skills?.kind !== 'skills') throw new Error('no skills');
+    expect(skills.groups[0]!.label).toBe('Skills');
+  });
+
+  it('fails closed when the fact check says "not supported" without usable details (review #4)', async () => {
+    agents.respondWith('bullet_writer', (raw) => {
+      const input = JSON.parse(raw) as BulletWriterInput;
+      return { bullets: input.role.bullets.slice(0, 1).map((b) => ({ text: `Spearheaded: ${b.text}`, sourceBulletIds: [b.id], keywordsUsed: [] })) };
+    });
+    agents.respondWith('fact_check', () => ({ supported: false, issues: [] }));
+    const result = await run();
+    expect(JSON.stringify(result.content)).not.toContain('Spearheaded');
+  });
+
   it('refuses an incomplete profile', async () => {
     const a = aggregate();
     a.profile.fullName = null;

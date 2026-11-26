@@ -210,15 +210,21 @@ export class TailoringPipelineService {
     const bullets = new Map<string, WrittenBullet[]>(written);
 
     await ctx.setProgress('checking_facts');
-    const summary = this.checkedSummary(
+    const summary = await this.checkedSummary(
       plan,
       a,
       vocabulary,
       report,
       input.preferredSummaryId ?? null,
+      ctx,
     );
 
-    const content = assembleContent({ aggregate: a, plan, bullets, summary });
+    const content = assembleContent({
+      aggregate: a,
+      plan: this.checkedLabels(plan, a, vocabulary, report),
+      bullets,
+      summary,
+    });
 
     await ctx.setProgress('fitting_page');
     const design = resolveDesign({
@@ -467,7 +473,20 @@ export class TailoringPipelineService {
           } satisfies FactCheckInput),
           { signal: ctx.signal },
         );
-        for (const issue of fact.supported ? [] : fact.issues) {
+        const mapped = fact.issues.filter(
+          (issue) => checked[issue.bulletIndex]?.status === 'ai',
+        );
+        // "Not supported" without a usable pointer is treated as "every change is suspect" (fail closed).
+        const issues = fact.supported
+          ? []
+          : mapped.length
+            ? mapped
+            : changed.map(({ i }) => ({
+                bulletIndex: i,
+                claim: 'Unverified rewrite',
+                reason: 'Fact check did not confirm this change',
+              }));
+        for (const issue of issues) {
           const target = checked[issue.bulletIndex];
           if (!target || target.status !== 'ai') continue;
           report.violations.push({
@@ -513,18 +532,50 @@ export class TailoringPipelineService {
     );
   }
 
-  private checkedSummary(
+  /** Skill-group labels are AI free text printed in the PDF: they get the same checks; failures become "Skills". */
+  private checkedLabels(
+    plan: SectionPlan,
+    a: ProfileAggregate,
+    vocabulary: string[],
+    report: GuardrailReport,
+  ): SectionPlan {
+    const corpus = Object.values(profileCorpus(a)).filter(
+      (v): v is string => !!v,
+    );
+    return {
+      ...plan,
+      skillGroups: plan.skillGroups.map((g, i) => {
+        const violations = this.guardrail.checkLabel(
+          g.label,
+          corpus,
+          vocabulary,
+        );
+        if (!violations.length) return g;
+        for (const v of violations)
+          report.violations.push({
+            path: `skills.groups.${i}.label`,
+            rule: v.rule,
+            detail: v.detail,
+            action: 'reverted',
+          });
+        return { ...g, label: i === 0 ? 'Skills' : `Skills (${i + 1})` };
+      }),
+    };
+  }
+
+  private async checkedSummary(
     plan: SectionPlan,
     a: ProfileAggregate,
     vocabulary: string[],
     report: GuardrailReport,
     preferredSummaryId: string | null,
-  ): {
+    ctx: TailorContext,
+  ): Promise<{
     text: string;
     original: string;
     sourceRefs: SourceRef[];
     status: 'ai' | 'original';
-  } | null {
+  } | null> {
     const fallback =
       a.summaries.find((s) => s.id === preferredSummaryId) ??
       a.summaries.find((s) => s.isDefault) ??
@@ -559,19 +610,80 @@ export class TailoringPipelineService {
         });
       return fallbackValue;
     }
+    const isOriginal = !!fallback && fallback.text.trim() === text;
+    if (!isOriginal) {
+      // Semantic check (scope/seniority inflation has no digits or names for the regex rules to catch).
+      const supported = await this.factCheckText(text, a, ctx);
+      if (!supported) {
+        report.violations.push({
+          path: 'summary',
+          rule: 'FACT_CHECK',
+          detail: 'Summary claims could not be verified against your profile',
+          action: fallbackValue ? 'kept_original' : 'removed',
+        });
+        return fallbackValue;
+      }
+    }
+    // Only ids that exist in the profile are kept as references.
+    const known = new Map<string, SourceRef['type']>([
+      ...a.summaries.map((s) => [s.id, 'summary'] as const),
+      ...a.experiences.map((e) => [e.id, 'experience'] as const),
+      ...a.experiences.flatMap((e) =>
+        e.bullets.map((b) => [b.id, 'bullet'] as const),
+      ),
+      ...a.skills.map((s) => [s.id, 'skill'] as const),
+      ...a.projects.map((p) => [p.id, 'project'] as const),
+      ...a.educations.map((e) => [e.id, 'education'] as const),
+      ...a.certifications.map((c) => [c.id, 'certification'] as const),
+    ]);
     const sourceRefs: SourceRef[] = plan.summary.sourceIds
+      .filter((id) => known.has(id))
       .slice(0, 20)
-      .map((id) => ({
-        type: a.summaries.some((s) => s.id === id) ? 'summary' : 'profile',
-        id,
-      }));
-    const isOriginal = fallback && fallback.text.trim() === text;
+      .map((id) => ({ type: known.get(id)!, id }));
     return {
       text,
       original: fallback?.text ?? '',
       sourceRefs,
       status: isOriginal ? 'original' : 'ai',
     };
+  }
+
+  /** FactCheck on free text against the whole profile; any failure or error means "not verified". */
+  private async factCheckText(
+    text: string,
+    a: ProfileAggregate,
+    ctx: TailorContext,
+  ): Promise<boolean> {
+    try {
+      const fact = await this.agents.run(
+        factCheckAgent,
+        JSON.stringify({
+          sources: {
+            title: a.profile.headline ?? '',
+            company: '',
+            bullets: [
+              ...a.summaries.map((s) => s.text),
+              ...a.experiences.flatMap((e) => [
+                `${e.title} at ${e.company}`,
+                ...e.bullets.map((b) => b.text),
+              ]),
+              ...a.educations.map((e) =>
+                [e.degree, e.fieldOfStudy, e.institution]
+                  .filter(Boolean)
+                  .join(', '),
+              ),
+              `Skills: ${a.skills.map((s) => s.name).join(', ')}`,
+            ],
+          },
+          rewritten: [{ index: 0, text }],
+        } satisfies FactCheckInput),
+        { signal: ctx.signal },
+      );
+      return fact.supported;
+    } catch (error) {
+      if (ctx.signal.aborted) throw error;
+      return false;
+    }
   }
 
   private async atsRecommendations(

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, type Repository } from 'typeorm';
 import type { JdAnalysis } from '../ai/schemas/jd-analysis.schema.js';
@@ -66,7 +66,7 @@ function warningsFor(jd: JobDescription): string[] {
 }
 
 @Injectable()
-export class JobDescriptionsService {
+export class JobDescriptionsService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(JobDescription)
     private readonly jds: Repository<JobDescription>,
@@ -159,28 +159,54 @@ export class JobDescriptionsService {
         'INVALID_STATE',
         'Analysis is already running',
       );
-    const job = await this.jobs.enqueue(userId, 'analyze_jd', {
-      subjectId: jd.id,
-    });
+    // Status first: a fast-failing job must not be overwritten by a late "running" update.
+    const previous = {
+      analysisStatus: jd.analysisStatus,
+      analysisError: jd.analysisError,
+    };
     await this.jds.update(
       { id: jd.id, userId },
       { analysisStatus: 'running', analysisError: null },
     );
-    return { jobId: job.id, subjectId: jd.id };
+    try {
+      const job = await this.jobs.enqueue(userId, 'analyze_jd', {
+        subjectId: jd.id,
+      });
+      return { jobId: job.id, subjectId: jd.id };
+    } catch (error) {
+      await this.jds.update({ id: jd.id, userId }, previous);
+      throw error;
+    }
+  }
+
+  /** After a restart no analysis job is running: JDs stuck in "running" become retryable failures. */
+  async onApplicationBootstrap(): Promise<void> {
+    await this.jds.update(
+      { analysisStatus: 'running' },
+      { analysisStatus: 'failed', analysisError: 'INTERRUPTED' },
+    );
   }
 
   /** A JD with tailored resumes is kept unless the caller explicitly cascades (data-model: ON DELETE RESTRICT). */
   async remove(userId: string, id: string, cascade = false): Promise<void> {
     const jd = await this.findOwned(userId, id);
     await this.jds.manager.transaction(async (manager) => {
-      const [{ n }] = (await manager.query('SELECT count(*)::int AS n FROM tailored_resumes WHERE job_description_id = $1 AND user_id = $2', [
-        jd.id,
-        userId,
-      ])) as Array<{ n: number }>;
+      const [{ n }] = (await manager.query(
+        'SELECT count(*)::int AS n FROM tailored_resumes WHERE job_description_id = $1 AND user_id = $2',
+        [jd.id, userId],
+      )) as Array<{ n: number }>;
       if (n > 0 && !cascade) {
-        throw new ApiException(409, 'JD_IN_USE', `${n} resume(s) were tailored to this job. Delete them too with ?cascade=true.`);
+        throw new ApiException(
+          409,
+          'JD_IN_USE',
+          `${n} resume(s) were tailored to this job. Delete them too with ?cascade=true.`,
+        );
       }
-      if (n > 0) await manager.query('DELETE FROM tailored_resumes WHERE job_description_id = $1 AND user_id = $2', [jd.id, userId]);
+      if (n > 0)
+        await manager.query(
+          'DELETE FROM tailored_resumes WHERE job_description_id = $1 AND user_id = $2',
+          [jd.id, userId],
+        );
       await manager.delete(JobDescription, { id: jd.id, userId });
     });
   }

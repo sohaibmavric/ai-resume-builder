@@ -111,6 +111,66 @@ describe('FabricationGuardrail.checkBullet', () => {
   });
 });
 
+describe('FabricationGuardrail — review findings (number forms)', () => {
+  const guard = new FabricationGuardrail();
+  const withDates: EntrySources = {
+    ...acme,
+    dates: ['2019-03-15', '2021-02-01'],
+  };
+  const check = (text: string, sources = acme) =>
+    guard.checkBullet(text, sources, profileVocabulary).map((v) => v.rule);
+
+  it.each([
+    [
+      'magnitude words',
+      'Grew revenue to 40 million by introducing Redis caching',
+    ],
+    ['number words', 'Led ten engineers migrating services to Kubernetes'],
+    ['multiplier verbs', 'Doubled API throughput by introducing Redis caching'],
+    ['n-fold', 'Achieved a two-fold latency improvement with Redis caching'],
+    ['ordinals', 'Ranked 3rd in performance with Redis caching'],
+    ['dozens', 'Migrated dozens of services to Kubernetes'],
+  ])('rejects %s', (_label, text) => {
+    expect(check(text)).toContain('NUMBER_NOT_IN_SOURCE');
+  });
+
+  it('does not let date parts whitelist numbers', () => {
+    expect(
+      check('Improved retention 15% with Redis caching', withDates),
+    ).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(
+      check(
+        'Cut API p95 latency by 40% by introducing Redis caching since 2019',
+        withDates,
+      ),
+    ).toEqual([]);
+  });
+
+  it('accepts magnitude words that the source also uses', () => {
+    const src: EntrySources = {
+      ...acme,
+      bullets: ['Served 2 million requests per day with Redis caching'],
+    };
+    expect(
+      check('Handled 2 million daily requests using Redis caching', src),
+    ).toEqual([]);
+    expect(check('Handled 2M daily requests using Redis caching', src)).toEqual(
+      [],
+    );
+  });
+
+  it('flags unknown non-ASCII names', () => {
+    expect(
+      check('Cut API p95 latency by 40% for Zalando using Redis caching'),
+    ).toContain('UNKNOWN_PROPER_NOUN');
+    expect(
+      check(
+        'Cut API p95 latency by 40% for Électricité customers using Redis caching',
+      ),
+    ).toContain('UNKNOWN_PROPER_NOUN');
+  });
+});
+
 describe('FabricationGuardrail.checkSummary', () => {
   const guard = new FabricationGuardrail();
   const corpus = [
@@ -152,5 +212,27 @@ describe('FabricationGuardrail.checkSummary', () => {
         'UNKNOWN_PROPER_NOUN',
       ]),
     );
+  });
+
+  it('caps hyphenated and abbreviated year claims too', () => {
+    const rules = (t: string) => guard.checkSummary(t, corpus, profileVocabulary, 8.7).map((v) => v.rule);
+    expect(rules('Backend engineer with a 12-year track record in TypeScript')).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(rules('Backend engineer, 12 yrs of TypeScript')).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(rules('Backend engineer with 8+ years of TypeScript')).toEqual([]);
+  });
+});
+
+describe('FabricationGuardrail.checkLabel', () => {
+  const guard = new FabricationGuardrail();
+  const corpus = ['TypeScript', 'Kubernetes', 'Redis'];
+  it('accepts generic labels and profile terms', () => {
+    expect(guard.checkLabel('Cloud & DevOps', corpus, profileVocabulary)).toEqual([]);
+    expect(guard.checkLabel('Strengths', corpus, profileVocabulary)).toEqual([]);
+    expect(guard.checkLabel('Kubernetes Ecosystem', corpus, profileVocabulary).length).toBe(1);
+  });
+  it('rejects labels that smuggle in claims', () => {
+    expect(guard.checkLabel('Kafka & Spark', corpus, profileVocabulary).map((v) => v.rule)).toContain('SKILL_NOT_IN_SOURCE');
+    expect(guard.checkLabel('Google Expertise', corpus, profileVocabulary).length).toBeGreaterThan(0);
+    expect(guard.checkLabel('10 years of Leadership', corpus, profileVocabulary).map((v) => v.rule)).toContain('NUMBER_NOT_IN_SOURCE');
   });
 });

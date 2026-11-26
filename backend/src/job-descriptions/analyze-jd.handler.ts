@@ -71,6 +71,7 @@ export class AnalyzeJdHandler implements JobHandler {
           signal: context.signal,
         }),
       );
+      if (context.signal.aborted) throw new JobError('TIMEOUT');
       await this.jds.update(
         { id: jd.id },
         {
