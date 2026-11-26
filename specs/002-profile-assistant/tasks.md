@@ -9,23 +9,23 @@ description: "Task list for 002 Profile Assistant"
 
 ## Phase 1: Foundation
 
-- [ ] A001 Migration `ProfileAssistant` (conversations, messages, proposals; partial unique indexes) + entities in `backend/src/assistant/entities.ts`, registered in `backend/src/database/data-source.ts`
-- [ ] A002 Zod schemas for proposal payloads and request bodies in `backend/src/assistant/assistant.schemas.ts`
-- [ ] A003 Public `JobsService.assertQuota(userId, extraUsedToday)` in `backend/src/jobs/jobs.service.ts`
+- [X] A001 Migration `ProfileAssistant` (conversations, messages, proposals; partial unique indexes) + entities in `backend/src/assistant/entities.ts`, registered in `backend/src/database/data-source.ts`
+- [X] A002 Zod schemas for proposal payloads and request bodies in `backend/src/assistant/assistant.schemas.ts`
+- [X] A003 Public `JobsService.assertQuota(userId)` + `registerUsageSource()` so assistant messages share the daily quota in `backend/src/jobs/jobs.service.ts`
 
 ## Phase 2: User Story 3 — Truthfulness guards (P1, tested first)
 
-- [ ] A004 [US3] Failing unit tests for tool guards (user-stated skills, declined keywords, owned roles, bullet guardrail vs user words, duplicates, remove-only-existing) in `backend/src/assistant/assistant-tools.spec.ts`
-- [ ] A005 [US3] Tool context + guards + tool implementations (SDK-agnostic) in `backend/src/assistant/assistant-tools.ts`
+- [X] A004 [US3] Failing unit tests for tool guards (user-stated skills, declined keywords, owned roles, bullet guardrail vs user words, duplicates, remove-only-existing) in `backend/src/assistant/assistant-tools.spec.ts`
+- [X] A005 [US3] Tool context + guards + tool implementations (SDK-agnostic) in `backend/src/assistant/assistant-tools.ts`
 
 ## Phase 3: User Stories 1 & 2 — Conversation, proposals, approval (P1)
 
-- [ ] A006 [US1] `AssistantRunner` port, `OpenAiAssistantRunner` (Agent + `tool()` wrappers, history replay, maxTurns 8, tracing off) and deterministic `FakeAssistantRunner` in `backend/src/assistant/runners/`
-- [ ] A007 [US1] Assistant instructions in `backend/src/assistant/assistant.prompt.ts` (one keyword at a time, ask where/how, never invent, ask on ambiguity)
-- [ ] A008 [US1] `ProposalApplier` (approve → ProfileWriter in locked profile transaction; stale/duplicate → failed) in `backend/src/assistant/proposal-applier.service.ts`
-- [ ] A009 [US1] `AssistantService` (get-or-create conversation, kickoff greeting, send message with quota, history cap, approve/reject, clear, live match) in `backend/src/assistant/assistant.service.ts`
-- [ ] A010 [US1] Controller + module + account export contributor in `backend/src/assistant/`
-- [ ] A011 [US1] Integration tests: kickoff, yes/no flow, free-form add/remove, approve/edit/reject, stale proposal, match score rises, adversarial "add all", quota 429, isolation, export/delete in `backend/test/integration/assistant.int-spec.ts`
+- [X] A006 [US1] `AssistantRunner` port, `OpenAiAssistantRunner` (Agent + `tool()` wrappers, history replay, maxTurns 8, tracing off) and deterministic `FakeAssistantRunner` in `backend/src/assistant/runners/`
+- [X] A007 [US1] Assistant instructions in `backend/src/assistant/assistant.prompt.ts` (one keyword at a time, ask where/how, never invent, ask on ambiguity)
+- [X] A008 [US1] `ProposalApplier` (approve → ProfileWriter in locked profile transaction; stale/duplicate → failed) in `backend/src/assistant/proposal-applier.service.ts`
+- [X] A009 [US1] `AssistantService` (get-or-create conversation, kickoff greeting, send message with quota, history cap, approve/reject, clear, live match) in `backend/src/assistant/assistant.service.ts`
+- [X] A010 [US1] Controller + module + account export contributor in `backend/src/assistant/`
+- [X] A011 [US1] Integration tests: kickoff, yes/no flow, free-form add/remove, approve/edit/reject, stale proposal, match score rises, adversarial "add all", quota 429, isolation, export/delete in `backend/test/integration/assistant.int-spec.ts`
 
 ## Phase 4: Web (US1, US2, US4)
 

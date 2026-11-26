@@ -20,6 +20,9 @@ export interface EnqueueOptions {
   countsTowardQuota?: boolean;
 }
 
+/** Counts a user's AI calls since a moment, for the shared daily quota. */
+export type UsageSource = (userId: string, since: Date) => Promise<number>;
+
 export interface JobView {
   id: string;
   type: JobType;
@@ -44,6 +47,7 @@ export class JobsService
   private readonly inFlight = new Set<Promise<void>>();
   private readonly waiting: Array<() => void> = [];
   private running = 0;
+  private readonly usageSources: UsageSource[] = [];
   private shuttingDown = false;
 
   constructor(
@@ -106,14 +110,20 @@ export class JobsService
     while (this.inFlight.size > 0) await Promise.allSettled(this.inFlight);
   }
 
-  private async assertQuota(userId: string): Promise<void> {
-    const startOfDay = new Date();
-    startOfDay.setUTCHours(0, 0, 0, 0);
-    const used = await this.jobs.countBy({
+  /** Other AI features (e.g. the profile assistant) report their usage so all of them share one daily budget. */
+  registerUsageSource(source: UsageSource): void {
+    this.usageSources.push(source);
+  }
+
+  /** Throws 429 when the user's AI usage today (jobs + registered sources) has reached the quota. */
+  async assertQuota(userId: string): Promise<void> {
+    const since = startOfUtcDay();
+    const extra = await Promise.all(this.usageSources.map((s) => s(userId, since)));
+    const used = extra.reduce((a, b) => a + b, 0) + (await this.jobs.countBy({
       userId,
       countsTowardQuota: true,
-      createdAt: MoreThanOrEqual(startOfDay),
-    });
+      createdAt: MoreThanOrEqual(since),
+    }));
     if (used >= this.env.AI_DAILY_QUOTA) {
       throw new ApiException(
         429,
@@ -222,4 +232,11 @@ function toView(job: GenerationJob): JobView {
     createdAt: job.createdAt,
     finishedAt: job.finishedAt,
   };
+}
+
+/** Quota days are UTC days. */
+export function startOfUtcDay(now = new Date()): Date {
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  return start;
 }

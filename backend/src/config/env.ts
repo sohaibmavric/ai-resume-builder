@@ -23,6 +23,7 @@ export const envSchema = z.object({
   THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().positive().default(120),
   THROTTLE_LOGIN_LIMIT: z.coerce.number().int().positive().default(5),
   THROTTLE_REGISTER_LIMIT: z.coerce.number().int().positive().default(3),
+  THROTTLE_ASSISTANT_LIMIT: z.coerce.number().int().positive().default(20),
   OPENAI_API_KEY: z.string().optional(),
   AI_FAKE: booleanFromString,
   AI_DAILY_QUOTA: z.coerce.number().int().positive().default(50),

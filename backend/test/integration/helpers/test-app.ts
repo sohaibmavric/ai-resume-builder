@@ -29,6 +29,7 @@ export async function createTestApp(
     THROTTLE_DEFAULT_LIMIT: '10000',
     THROTTLE_LOGIN_LIMIT: '1000',
     THROTTLE_REGISTER_LIMIT: '1000',
+    THROTTLE_ASSISTANT_LIMIT: '1000',
     ...overrides,
   });
   const moduleRef = await Test.createTestingModule({

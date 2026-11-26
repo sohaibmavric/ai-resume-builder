@@ -5,6 +5,7 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccountModule } from './account/account.module.js';
 import { AiModule } from './ai/ai.module.js';
+import { AssistantModule } from './assistant/assistant.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { APP_ENV, AppConfigModule } from './config/config.module.js';
@@ -52,6 +53,7 @@ import { UsersModule } from './users/users.module.js';
     JobDescriptionsModule,
     RenderingModule,
     ResumesModule,
+    AssistantModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
