@@ -1,0 +1,38 @@
+{
+  "fullName": "Jordan Rivera",
+  "email": "jordan.rivera@example.com",
+  "experiences": [
+    {
+      "company": "Acme Cloud",
+      "title": "Senior Backend Engineer",
+      "startDate": "2021-03",
+      "endDate": null,
+      "bullets": 3
+    },
+    {
+      "company": "Brightwave",
+      "title": "Backend Engineer",
+      "startDate": "2017-06",
+      "endDate": "2021-02",
+      "bullets": 2
+    }
+  ],
+  "educations": [
+    { "institution": "University of California, Berkeley", "degree": "BSc" }
+  ],
+  "skills": [
+    "TypeScript",
+    "Python",
+    "Go",
+    "SQL",
+    "PostgreSQL",
+    "Redis",
+    "Docker",
+    "Kubernetes",
+    "AWS",
+    "Terraform",
+    "Mentoring",
+    "Technical writing"
+  ],
+  "certifications": ["AWS Certified Solutions Architect – Associate"]
+}

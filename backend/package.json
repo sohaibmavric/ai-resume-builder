@@ -24,7 +24,8 @@
     "migration:revert": "nest build && typeorm migration:revert -d dist/database/data-source.js",
     "migration:verify": "nest build && typeorm migration:run -d dist/database/data-source.js && typeorm migration:revert -d dist/database/data-source.js && typeorm migration:run -d dist/database/data-source.js",
     "test:ats": "vitest run --config ./vitest.config.ats.ts",
-    "test:ats:full": "TEST_ATS_FULL=1 vitest run --config ./vitest.config.ats.ts"
+    "test:ats:full": "TEST_ATS_FULL=1 vitest run --config ./vitest.config.ats.ts",
+    "eval:ai": "node scripts/eval-ai.mjs"
   },
   "dependencies": {
     "@fontsource/arimo": "^5.3.0",
