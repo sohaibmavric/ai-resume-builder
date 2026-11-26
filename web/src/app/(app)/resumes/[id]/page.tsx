@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { KeywordChips } from '@/components/jobs/keyword-chips';
+import { ReviewPanel } from '@/components/resume/review-panel';
 import { ScoreGauge } from '@/components/resume/score';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/api/errors';
@@ -50,6 +51,7 @@ export default function ResumeDetailPage() {
   const remove = useDeleteResume();
   const revision = resume?.revision ?? null;
   const { pdf, error: pdfError } = usePdf(id, revision?.id);
+  const [tab, setTab] = useState<'review' | 'preview'>('review');
 
   if (isLoading) return <p role="status">Loading…</p>;
   if (error || !resume || !revision)
@@ -147,18 +149,38 @@ export default function ResumeDetailPage() {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <section aria-label="PDF preview" className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm">
-          {pdf ? (
-            <iframe title="Resume PDF preview" src={pdf.url} className="h-[1000px] w-full" />
-          ) : pdfError ? (
-            <p role="alert" className="p-6 text-red-600">
-              {pdfError}
-            </p>
-          ) : (
-            <p role="status" className="p-6 text-slate-500">
-              Rendering PDF…
-            </p>
-          )}
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div role="tablist" aria-label="Resume view" className="flex border-b border-slate-200">
+            {(['review', 'preview'] as const).map((t) => (
+              <button
+                key={t}
+                role="tab"
+                id={`tab-${t}`}
+                aria-selected={tab === t}
+                aria-controls={`panel-${t}`}
+                onClick={() => setTab(t)}
+                className={`px-4 py-2.5 text-sm font-medium ${tab === t ? 'border-b-2 border-indigo-600 text-indigo-700' : 'text-slate-500 hover:text-slate-800'}`}
+              >
+                {t === 'review' ? 'Review changes' : 'PDF preview'}
+              </button>
+            ))}
+          </div>
+          <div id="panel-review" role="tabpanel" aria-labelledby="tab-review" hidden={tab !== 'review'}>
+            <ReviewPanel resume={resume} />
+          </div>
+          <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" hidden={tab !== 'preview'} className="bg-slate-100">
+            {pdf ? (
+              <iframe title="Resume PDF preview" src={pdf.url} className="h-[1000px] w-full" />
+            ) : pdfError ? (
+              <p role="alert" className="p-6 text-red-600">
+                {pdfError}
+              </p>
+            ) : (
+              <p role="status" className="p-6 text-slate-500">
+                Rendering PDF…
+              </p>
+            )}
+          </div>
         </section>
 
         <aside className="space-y-6">

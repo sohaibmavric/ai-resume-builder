@@ -159,8 +159,8 @@ templates, 8 themes, 8 fonts.
 - [X] T075 [P] [US3] Failing integration tests for `PATCH /resumes/:id/bullets/:bulletId`, `PUT /resumes/:id/content` (If-Match 412, unverified flag), section regenerate in `backend/test/integration/resumes-edit.int-spec.ts`
 - [X] T076 [US3] RevisionService: apply bullet actions / content save → new immutable revision, recompute scores + FormatChecks, guardrail warn-mode → `unverified` in `backend/src/resumes/revision.service.ts`
 - [X] T077 [US3] Section regenerate job handler preserving locked items in `backend/src/ai/tailoring/section-regenerate.handler.ts`
-- [ ] T078 [P] [US3] Web review UI: original vs rewritten diff per bullet, accept/reject/edit/lock, section regenerate, unverified warnings in `web/src/components/resume/review/`
-- [ ] T079 [US3] E2E review flow in `web/e2e/review.spec.ts`
+- [X] T078 [P] [US3] Web review UI: original vs rewritten diff per bullet, accept/reject/edit/lock, section regenerate, unverified warnings in `web/src/components/resume/review/`
+- [X] T079 [US3] E2E review flow in `web/e2e/review.spec.ts`
 
 ---
 

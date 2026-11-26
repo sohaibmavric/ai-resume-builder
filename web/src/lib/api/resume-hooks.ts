@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { useAuth } from '@/lib/auth/auth-context';
 import type {
   ApplicationStatus,
@@ -130,4 +131,51 @@ export function useDeleteResume() {
     mutationFn: (id: string) => api.delete<void>(`/resumes/${id}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: resumesKey }),
   });
+}
+
+export type BulletAction = 'accept' | 'reject' | 'edit' | 'lock' | 'unlock';
+
+/** Bullet/summary actions; sends the revision the user saw (If-Match) so stale tabs get 412 instead of overwriting. */
+export function useBulletAction(resumeId: string, revisionNumber: number | undefined) {
+  const { api } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ bulletId, action, text }: { bulletId: string; action: BulletAction; text?: string }) =>
+      api.patch<ResumeDetail>(`/resumes/${resumeId}/bullets/${encodeURIComponent(bulletId)}`, { action, text }, {
+        headers: revisionNumber ? { 'If-Match': String(revisionNumber) } : undefined,
+      }),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(resumeKey(resumeId), detail);
+      void queryClient.invalidateQueries({ queryKey: resumesKey });
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: resumeKey(resumeId) }),
+  });
+}
+
+export function useSectionLock(resumeId: string, revisionNumber: number | undefined) {
+  const { api } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sectionKey, locked }: { sectionKey: string; locked: boolean }) =>
+      api.patch<ResumeDetail>(`/resumes/${resumeId}/sections/${encodeURIComponent(sectionKey)}`, { locked }, {
+        headers: revisionNumber ? { 'If-Match': String(revisionNumber) } : undefined,
+      }),
+    onSuccess: (detail) => queryClient.setQueryData(resumeKey(resumeId), detail),
+    onError: () => queryClient.invalidateQueries({ queryKey: resumeKey(resumeId) }),
+  });
+}
+
+export function useRegenerateSection(resumeId: string) {
+  const { api } = useAuth();
+  return useMutation({
+    mutationFn: (sectionKey: string) => api.post<{ jobId: string }>(`/resumes/${resumeId}/sections/${encodeURIComponent(sectionKey)}/regenerate`),
+  });
+}
+
+export function useRefreshResume(resumeId: string) {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: resumeKey(resumeId) });
+    void queryClient.invalidateQueries({ queryKey: resumesKey });
+  }, [queryClient, resumeId]);
 }

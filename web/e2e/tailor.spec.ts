@@ -44,6 +44,7 @@ test('import a resume, analyze a job, generate a tailored ATS-friendly PDF', asy
   await expect(page.getByRole('heading', { name: 'PayCo – Senior Backend Engineer' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Tailored resume: \d+ out of 100/ })).toBeVisible();
   await expect(page.getByText('All text is selectable and extracts in order')).toBeVisible();
+  await page.getByRole('tab', { name: 'PDF preview' }).click();
   await expect(page.getByTitle('Resume PDF preview')).toBeVisible({ timeout: 30_000 });
 
   const downloadPromise = page.waitForEvent('download');

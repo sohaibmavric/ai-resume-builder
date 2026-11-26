@@ -94,22 +94,27 @@ export interface Job {
 export type ApplicationStatus = 'draft' | 'applied' | 'interviewing' | 'offer' | 'rejected';
 export const APPLICATION_STATUSES: ApplicationStatus[] = ['draft', 'applied', 'interviewing', 'offer', 'rejected'];
 
+export type ItemStatus = 'ai' | 'accepted' | 'rejected' | 'edited' | 'original';
+
 export interface ResumeBullet {
   id: string;
   text: string;
   original: string;
-  status: 'ai' | 'accepted' | 'rejected' | 'edited' | 'original';
+  status: ItemStatus;
   keywordsUsed: string[];
+  sourceBulletIds: string[];
+  locked: boolean;
+  unverified?: boolean;
 }
 
 export interface ResumeContent {
   header: { fullName: string; headline: string | null; email: string | null; phone: string | null; location: string | null };
-  summary: { text: string; original: string; status: string } | null;
+  summary: { text: string; original: string; status: ItemStatus; locked: boolean; unverified?: boolean } | null;
   sections: Array<
-    | { kind: 'experience'; key: string; title: string; items: Array<{ entryId: string; company: string; title: string; condensed: boolean; bullets: ResumeBullet[] }> }
-    | { kind: 'projects'; key: string; title: string; items: Array<{ entryId: string; name: string; bullets: ResumeBullet[] }> }
-    | { kind: 'skills'; key: string; title: string; groups: Array<{ label: string; skills: Array<{ id: string; name: string }> }> }
-    | { kind: 'lines'; key: string; title: string; items: Array<{ entryId: string; heading: string; subheading: string | null; date: string | null; lines: string[] }> }
+    | { kind: 'experience'; key: string; title: string; locked: boolean; items: Array<{ entryId: string; company: string; title: string; condensed: boolean; bullets: ResumeBullet[] }> }
+    | { kind: 'projects'; key: string; title: string; locked: boolean; items: Array<{ entryId: string; name: string; bullets: ResumeBullet[] }> }
+    | { kind: 'skills'; key: string; title: string; locked: boolean; groups: Array<{ label: string; skills: Array<{ id: string; name: string }> }> }
+    | { kind: 'lines'; key: string; title: string; locked: boolean; items: Array<{ entryId: string; heading: string; subheading: string | null; date: string | null; lines: string[] }> }
   >;
   omitted: Array<{ path: string; label: string; reason: 'page_fit' | 'low_relevance' | 'guardrail' }>;
 }
