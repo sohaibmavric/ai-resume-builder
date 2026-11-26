@@ -27,6 +27,7 @@ import { ResumeUploads1764000000003 } from './migrations/1764000000003-ResumeUpl
 import { JobDescriptions1764000000004 } from './migrations/1764000000004-JobDescriptions.js';
 import { TailoredResumes1764000000005 } from './migrations/1764000000005-TailoredResumes.js';
 import { RevocationPruneIndex1764000000006 } from './migrations/1764000000006-RevocationPruneIndex.js';
+import { ResumeSearchTrigram1764000000007 } from './migrations/1764000000007-ResumeSearchTrigram.js';
 import { SnakeNamingStrategy } from './snake-naming.strategy.js';
 
 /** Explicit lists (no globs) so the same config works in the app, the CLI (dist) and Vitest. */
@@ -48,7 +49,7 @@ export const entities = [
   TailoredResume,
   ResumeRevision,
 ];
-export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003, JobDescriptions1764000000004, TailoredResumes1764000000005, RevocationPruneIndex1764000000006];
+export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003, JobDescriptions1764000000004, TailoredResumes1764000000005, RevocationPruneIndex1764000000006, ResumeSearchTrigram1764000000007];
 
 export function buildDataSourceOptions(url: string): DataSourceOptions {
   return {

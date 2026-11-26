@@ -14,6 +14,7 @@ import { ResumeRevision, TailoredResume } from './entities.js';
 import { ResumesController } from './resumes.controller.js';
 import { ResumesService } from './resumes.service.js';
 import { RegenerateSectionHandler } from './regenerate-section.handler.js';
+import { CompareService } from './compare.service.js';
 import { RevisionService } from './revision.service.js';
 import { TailorResumeHandler } from './tailor-resume.handler.js';
 
@@ -62,6 +63,7 @@ export class ResumesDataContributor implements AccountDataContributor {
     TailorResumeHandler,
     RegenerateSectionHandler,
     RevisionService,
+    CompareService,
     TailoringPipelineService,
     PageFitService,
     FabricationGuardrail,

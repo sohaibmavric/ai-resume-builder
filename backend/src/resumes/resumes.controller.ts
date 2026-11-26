@@ -22,6 +22,7 @@ import type { AuthUser } from '../users/users.repository.js';
 import { ApiException } from '../common/filters/api-exception.filter.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { APPLICATION_STATUSES } from './entities.js';
+import { CompareService, type RevisionComparison } from './compare.service.js';
 import { RevisionService } from './revision.service.js';
 import {
   ResumesService,
@@ -91,6 +92,7 @@ export class ResumesController {
     private readonly revisions: RevisionService,
     private readonly jobs: JobsService,
     private readonly renderer: TemplateRenderer,
+    private readonly comparer: CompareService,
   ) {}
 
   @Post()
@@ -114,6 +116,16 @@ export class ResumesController {
     @Query({ schema: listQuerySchema }) query: z.infer<typeof listQuerySchema>,
   ): Promise<ResumeSummary[]> {
     return this.resumes.list(user.id, query);
+  }
+
+  /** Compare two revisions (same or different resumes). Declared before ':id' so "compare" is not taken as an id. */
+  @Get('compare')
+  compare(
+    @CurrentUser() user: AuthUser,
+    @Query('a', { schema: idSchema }) a: string,
+    @Query('b', { schema: idSchema }) b: string,
+  ): Promise<RevisionComparison> {
+    return this.comparer.compare(user.id, a, b);
   }
 
   @Get(':id')
@@ -295,5 +307,10 @@ export class ResumesController {
   ): Promise<ResumeDetail> {
     await this.revisions.setDesign(user.id, id, body, revisionFromIfMatch(ifMatch));
     return this.resumes.get(user.id, id);
+  }
+
+  @Post(':id/duplicate')
+  duplicate(@CurrentUser() user: AuthUser, @Param('id', { schema: idSchema }) id: string): Promise<ResumeDetail> {
+    return this.resumes.duplicate(user.id, id);
   }
 }

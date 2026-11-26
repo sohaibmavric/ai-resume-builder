@@ -237,6 +237,30 @@ export class ResumesService {
     return this.get(userId, id);
   }
 
+  /** An independent copy: same JD, current content as revision 1, status reset to draft (US5-3). */
+  async duplicate(userId: string, id: string): Promise<ResumeDetail> {
+    const resume = await this.findOwned(userId, id);
+    const current = resume.currentRevisionId ? await this.revisions.findOneBy({ id: resume.currentRevisionId }) : null;
+    if (!current) throw new NotFoundException('Resume has no revision');
+    const copyId = await this.dataSource.transaction(async (manager) => {
+      const copy = await manager.save(
+        manager.create(TailoredResume, {
+          userId,
+          jobDescriptionId: resume.jobDescriptionId,
+          name: `${resume.name} (copy)`.slice(0, 160),
+          targetPages: resume.targetPages,
+          applicationStatus: 'draft',
+          revisionCount: 0,
+        }),
+      );
+      const { id: _id, tailoredResumeId: _r, createdAt: _c, ...rest } = current;
+      const revision = await manager.save(manager.create(ResumeRevision, { ...rest, tailoredResumeId: copy.id, revisionNumber: 1, source: 'duplicate' }));
+      await manager.update(TailoredResume, { id: copy.id }, { currentRevisionId: revision.id, revisionCount: 1 });
+      return copy.id;
+    });
+    return this.get(userId, copyId);
+  }
+
   async remove(userId: string, id: string): Promise<void> {
     const resume = await this.findOwned(userId, id);
     await this.resumes.delete({ id: resume.id, userId });

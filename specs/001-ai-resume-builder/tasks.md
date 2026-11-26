@@ -180,9 +180,9 @@ templates, 8 themes, 8 fonts.
 
 **Independent Test**: 3 versions; search; compare; status update; old revision re-download unchanged.
 
-- [ ] T085 [P] [US5] Failing integration tests: list search/filter, rename/status PATCH, duplicate, revisions list, compare, delete in `backend/test/integration/versions.int-spec.ts`
-- [ ] T086 [US5] Search (name, JD company/title; pg_trgm migration) + PATCH + duplicate + revisions + delete in `backend/src/resumes/`
-- [ ] T087 [US5] CompareService (section/bullet diff + score delta) in `backend/src/resumes/compare.service.ts`
+- [X] T085 [P] [US5] Failing integration tests: list search/filter, rename/status PATCH, duplicate, revisions list, compare, delete in `backend/test/integration/versions.int-spec.ts`
+- [X] T086 [US5] Search (name, JD company/title; pg_trgm migration) + PATCH + duplicate + revisions + delete in `backend/src/resumes/`
+- [X] T087 [US5] CompareService (section/bullet diff + score delta) in `backend/src/resumes/compare.service.ts`
 - [ ] T088 [P] [US5] Web resumes list (search, status filter, status dropdown), duplicate/rename/delete, revision history, compare view in `web/src/app/(app)/resumes/`
 - [ ] T089 [US5] E2E versions flow in `web/e2e/versions.spec.ts`
 
