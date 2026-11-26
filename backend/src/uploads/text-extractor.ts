@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { fileTypeFromBuffer } from 'file-type';
-import JSZip from 'jszip';
 import mammoth from 'mammoth';
 import { ApiException } from '../common/filters/api-exception.filter.js';
 
@@ -121,7 +120,7 @@ export class TextExtractor {
   }
 
   private async fromDocx(buffer: Buffer): Promise<string> {
-    await this.assertSafeZip(buffer);
+    this.assertSafeZip(buffer);
     let raw: string;
     try {
       raw = (await mammoth.extractRawText({ buffer })).value;
@@ -152,21 +151,36 @@ export class TextExtractor {
     return text.slice(0, MAX_TEXT_CHARS);
   }
 
-  /** Reads the zip central directory (no decompression) and rejects archives that would expand too far. */
-  private async assertSafeZip(buffer: Buffer): Promise<void> {
-    let zip: JSZip;
-    try {
-      zip = await JSZip.loadAsync(buffer, { checkCRC32: false });
-    } catch {
-      throw new ApiException(422, 'UNREADABLE', 'We could not read this DOCX file.');
-    }
-    let total = 0;
-    for (const entry of Object.values(zip.files)) {
-      const size = (entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
-      total += size;
-      if (total > MAX_DOCX_UNCOMPRESSED_BYTES) {
-        throw new ApiException(422, 'UNREADABLE', 'This DOCX expands to an unexpectedly large size and was rejected.');
+  /**
+   * Sums the uncompressed sizes recorded in the ZIP central directory (nothing is decompressed) and rejects archives
+   * that would expand too far. ZIP64 or malformed archives are rejected: a resume DOCX never needs them.
+   */
+  private assertSafeZip(buffer: Buffer): void {
+    const reject = (message: string): never => {
+      throw new ApiException(422, 'UNREADABLE', message);
+    };
+    const EOCD = 0x06054b50;
+    const CENTRAL = 0x02014b50;
+    // End-of-central-directory record: last 22 bytes + up to 64 KiB of comment.
+    let eocd = -1;
+    for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 22 - 0xffff); i -= 1) {
+      if (buffer.readUInt32LE(i) === EOCD) {
+        eocd = i;
+        break;
       }
+    }
+    if (eocd < 0) reject('We could not read this DOCX file.');
+    const entries = buffer.readUInt16LE(eocd + 10);
+    let offset = buffer.readUInt32LE(eocd + 16);
+    if (entries === 0xffff || offset === 0xffffffff) reject('This DOCX uses an unsupported archive format.');
+    let total = 0;
+    for (let n = 0; n < entries; n += 1) {
+      if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== CENTRAL) reject('We could not read this DOCX file.');
+      const uncompressed = buffer.readUInt32LE(offset + 24);
+      if (uncompressed === 0xffffffff) reject('This DOCX uses an unsupported archive format.');
+      total += uncompressed;
+      if (total > MAX_DOCX_UNCOMPRESSED_BYTES) reject('This DOCX expands to an unexpectedly large size and was rejected.');
+      offset += 46 + buffer.readUInt16LE(offset + 28) + buffer.readUInt16LE(offset + 30) + buffer.readUInt16LE(offset + 32);
     }
   }
 }

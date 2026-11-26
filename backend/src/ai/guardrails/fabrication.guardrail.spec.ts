@@ -236,3 +236,29 @@ describe('FabricationGuardrail.checkLabel', () => {
     expect(guard.checkLabel('10 years of Leadership', corpus, profileVocabulary).map((v) => v.rule)).toContain('NUMBER_NOT_IN_SOURCE');
   });
 });
+
+describe('FabricationGuardrail — re-review findings', () => {
+  const guard = new FabricationGuardrail();
+  const check = (text: string, bullets = acme.bullets) => guard.checkBullet(text, { ...acme, bullets }, profileVocabulary).map((v) => v.rule);
+
+  it.each([
+    ['ms', 'Cut API p95 latency to 500ms with Redis caching'],
+    ['GB', 'Cached 50GB of hot data in Redis'],
+    ['TB', 'Migrated 10TB of data to Kubernetes'],
+  ])('rejects numbers glued to units (%s)', (_u, text) => {
+    expect(check(text)).toContain('NUMBER_NOT_IN_SOURCE');
+  });
+
+  it('accepts glued units that the source uses', () => {
+    expect(check('Cut p95 latency to 120ms using Redis caching', ['Cut p95 latency to 120 ms with Redis caching'])).toEqual([]);
+  });
+
+  it('compares spelled-out magnitudes by value', () => {
+    expect(check('Served one million users with Redis caching', ['Served 2 million users with Redis caching'])).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(check('Served two million users with Redis caching', ['Served 2 million users with Redis caching'])).toEqual([]);
+  });
+
+  it('does not treat "score" as a quantity', () => {
+    expect(check('Improved the Redis cache hit score, cutting API p95 latency by 40%')).toEqual([]);
+  });
+});

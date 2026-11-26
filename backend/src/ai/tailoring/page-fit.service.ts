@@ -57,6 +57,12 @@ export class PageFitService {
     return { content, design, pdf, html };
   }
 
+  /** Renders without changing anything (user-edited content is never trimmed). */
+  async renderOnly(content: ResumeContent, design: DesignSettings, metadata: PdfMetadata): Promise<FitResult> {
+    const html = this.renderer.render(content, design, { title: metadata.title });
+    return { content, design, pdf: await this.pdf.render(html, metadata), html };
+  }
+
   /** One shrinking step; false when nothing more can be removed. */
   private shrink(
     content: ResumeContent,

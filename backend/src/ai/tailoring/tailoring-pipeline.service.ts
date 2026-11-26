@@ -66,6 +66,34 @@ export interface TailorResult {
   profileVersion: number;
 }
 
+export interface EvaluateInput {
+  aggregate: ProfileAggregate;
+  analysis: JdAnalysis;
+  company: string | null;
+  content: ResumeContent;
+  design: DesignSettings;
+  targetPages: number;
+  /** true: shrink to the target page count; false: render as-is (user edits are never trimmed). */
+  fit: boolean;
+  relevance?: Map<string, number>;
+}
+
+export interface EvaluateResult {
+  content: ResumeContent;
+  design: DesignSettings;
+  keywordReport: KeywordReport;
+  checks: AtsReport['checks'];
+  pageCount: number;
+}
+
+export interface RegenerateInput {
+  aggregate: ProfileAggregate;
+  analysis: JdAnalysis;
+  content: ResumeContent;
+  sectionKey: string;
+  targetPages: 1 | 2;
+}
+
 export interface TailorContext {
   setProgress(stage: string): Promise<void>;
   signal: AbortSignal;
@@ -227,59 +255,124 @@ export class TailoringPipelineService {
     });
 
     await ctx.setProgress('fitting_page');
-    const design = resolveDesign({
-      ...input.design,
-      sectionOrder: input.design?.sectionOrder ?? plan.sectionOrder,
-    });
-    const relevance = new Map(
-      plan.experiences.map((e) => [e.entryId, e.relevance]),
-    );
-    const fitted = await this.pageFit.fit(
+    const design = resolveDesign({ ...input.design, sectionOrder: input.design?.sectionOrder ?? plan.sectionOrder });
+    const evaluated = await this.evaluate({
+      aggregate: a,
+      analysis,
+      company: input.company,
       content,
       design,
-      input.targetPages,
-      relevance,
-      {
-        title: `${a.profile.fullName} – ${analysis.roleTitle}${input.company ? ` – ${input.company}` : ''}`,
-        author: a.profile.fullName,
-        subject: `Resume for ${analysis.roleTitle}`,
-        keywords: before.matched.map((m) => m.term),
-      },
-    );
+      targetPages: input.targetPages,
+      fit: true,
+      relevance: new Map(plan.experiences.map((e) => [e.entryId, e.relevance])),
+    });
 
     await ctx.setProgress('ats_review');
-    const after = this.matcher.score(analysis, contentCorpus(fitted.content));
+    const recommendations = await this.atsRecommendations(evaluated.content, jobKeywords, evaluated.keywordReport, evaluated.checks, ctx);
+
+    return {
+      content: evaluated.content,
+      design: evaluated.design,
+      scoreBefore: before.score,
+      scoreAfter: evaluated.keywordReport.score,
+      keywordReport: evaluated.keywordReport,
+      atsReport: { overall: overallAtsScore(evaluated.keywordReport.score, evaluated.checks), checks: evaluated.checks, recommendations },
+      guardrailReport: report,
+      pageCount: evaluated.pageCount,
+      profileVersion: a.profile.version,
+    };
+  }
+
+  /**
+   * Renders the real PDF (optionally shrinking it to the target), then scores keywords and runs the format checks on
+   * the extracted text. Shared by generation, user edits (fit=false: the user's content is never trimmed) and
+   * section regeneration.
+   */
+  async evaluate(params: EvaluateInput): Promise<EvaluateResult> {
+    const { aggregate: a, analysis } = params;
+    const metadata = {
+      title: `${params.content.header.fullName} – ${analysis.roleTitle}${params.company ? ` – ${params.company}` : ''}`,
+      author: params.content.header.fullName || a.profile.fullName || '',
+      subject: `Resume for ${analysis.roleTitle}`,
+      keywords: this.matcher.score(analysis, contentCorpus(params.content)).matched.map((m) => m.term),
+    };
+    const fitted = params.fit
+      ? await this.pageFit.fit(params.content, params.design, params.targetPages, params.relevance ?? new Map(), metadata)
+      : await this.pageFit.renderOnly(params.content, params.design, metadata);
+    const keywordReport = this.matcher.score(analysis, contentCorpus(fitted.content));
     const pdfText = await loadPdfText(new Uint8Array(fitted.pdf.buffer));
     const checks = runFormatChecks({
       content: fitted.content,
       templateAtsSafe: findTemplate(fitted.design.templateId)?.atsSafe ?? false,
       pdfText,
       pageCount: fitted.pdf.pageCount,
-      targetPages: input.targetPages,
+      targetPages: params.targetPages,
     });
-    const recommendations = await this.atsRecommendations(
-      fitted.content,
-      jobKeywords,
-      after,
-      checks,
-      ctx,
-    );
+    return { content: fitted.content, design: fitted.design, keywordReport, checks, pageCount: fitted.pdf.pageCount };
+  }
 
-    return {
-      content: fitted.content,
-      design: fitted.design,
-      scoreBefore: before.score,
-      scoreAfter: after.score,
-      keywordReport: after,
-      atsReport: {
-        overall: overallAtsScore(after.score, checks),
-        checks,
-        recommendations,
-      },
-      guardrailReport: report,
-      pageCount: fitted.pdf.pageCount,
-      profileVersion: a.profile.version,
-    };
+  /**
+   * Re-runs the AI for one section of an existing resume (FR-041). Locked bullets/sections are never changed; new
+   * text goes through the same guardrail and fact check as a full generation.
+   */
+  async regenerateSection(params: RegenerateInput, ctx: TailorContext): Promise<{ content: ResumeContent; guardrailReport: GuardrailReport }> {
+    const { aggregate: a, analysis } = params;
+    const content: ResumeContent = structuredClone(params.content);
+    const report: GuardrailReport = { violations: [] };
+    const vocabulary = profileVocabulary(a);
+    const jobKeywords = buildJobDigest(analysis).keywords.slice(0, MAX_JOB_KEYWORDS).map((k) => k.term);
+
+    if (params.sectionKey === 'summary') {
+      if (content.summary?.locked) throw new JobError('SECTION_LOCKED');
+      await ctx.setProgress('writing_summary');
+      const plan = await this.agents.run(
+        sectionBuilderAgent,
+        JSON.stringify({
+          profile: buildProfileDigest(a),
+          job: buildJobDigest(analysis),
+          targetPages: params.targetPages,
+          preferredSummaryId: null,
+        } satisfies SectionBuilderInput),
+        { signal: ctx.signal },
+      );
+      const summary = await this.checkedSummary(plan, a, vocabulary, report, null, ctx);
+      content.summary = summary && summary.text ? { ...summary, locked: false } : content.summary;
+      return { content, guardrailReport: report };
+    }
+
+    const section = content.sections.find((s) => s.key === params.sectionKey);
+    if (!section || section.kind !== 'experience') throw new JobError('SECTION_NOT_REGENERABLE');
+    if (section.locked) throw new JobError('SECTION_LOCKED');
+    await ctx.setProgress('writing_bullets');
+    for (const item of section.items) {
+      if (item.condensed) continue;
+      const locked = item.bullets.filter((b) => b.locked);
+      const unlockedCount = item.bullets.length - locked.length;
+      if (unlockedCount === 0) continue;
+      const usedByLocked = new Set(locked.flatMap((b) => b.sourceBulletIds));
+      const written = await this.writeBullets(
+        a,
+        { entryId: item.entryId, relevance: 1, maxBullets: unlockedCount, condense: false },
+        jobKeywords,
+        vocabulary,
+        report,
+        ctx,
+        (bulletId) => !usedByLocked.has(bulletId),
+      );
+      const fresh = written.map((b, i) => ({
+        id: `${item.entryId}:r${Date.now().toString(36)}${i}`,
+        text: b.text,
+        original: b.original,
+        sourceBulletIds: b.sourceBulletIds,
+        status: b.status,
+        keywordsUsed: b.keywordsUsed,
+        locked: false,
+      }));
+      // Locked bullets keep their position; regenerated ones fill the remaining slots in order.
+      let next = 0;
+      item.bullets = item.bullets.map((b) => (b.locked ? b : fresh[next++])).filter((b): b is NonNullable<typeof b> => !!b);
+    }
+    return { content, guardrailReport: report };
   }
 
   /** Drops ids that are not in the profile; every experience gets a plan entry. */
@@ -360,8 +453,20 @@ export class TailoringPipelineService {
     vocabulary: string[],
     report: GuardrailReport,
     ctx: TailorContext,
+    useSource: (bulletId: string) => boolean = () => true,
   ): Promise<WrittenBullet[]> {
-    const entry = a.experiences.find((e) => e.id === planned.entryId)!;
+    const fullEntry = a.experiences.find((e) => e.id === planned.entryId);
+    if (!fullEntry) return [];
+    // Regeneration excludes source bullets already represented by locked bullets.
+    const entry = {
+      id: fullEntry.id,
+      title: fullEntry.title,
+      company: fullEntry.company,
+      isCurrent: fullEntry.isCurrent,
+      startDate: fullEntry.startDate,
+      endDate: fullEntry.endDate,
+      bullets: fullEntry.bullets.filter((b) => useSource(b.id)),
+    };
     const byId = new Map(entry.bullets.map((b) => [b.id, b]));
     const originals = entry.bullets.slice(0, planned.maxBullets).map((b) => ({
       text: b.text,
@@ -673,6 +778,9 @@ export class TailoringPipelineService {
                   .join(', '),
               ),
               `Skills: ${a.skills.map((s) => s.name).join(', ')}`,
+              ...a.projects.flatMap((p) => [p.name, p.description ?? '', ...p.bullets]),
+              ...a.certifications.map((c) => [c.name, c.issuer].filter(Boolean).join(', ')),
+              ...a.items.map((i) => [i.title, i.subtitle, i.description].filter(Boolean).join(', ')),
             ],
           },
           rewritten: [{ index: 0, text }],

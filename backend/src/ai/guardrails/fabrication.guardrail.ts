@@ -153,8 +153,6 @@ const NUMBER_WORDS = new Set([
   'billions',
   'dozen',
   'dozens',
-  'score',
-  'scores',
   'double',
   'doubled',
   'doubling',
@@ -259,26 +257,45 @@ interface Quantity {
   raw: string;
 }
 
-/** Every quantity in a text: "$18K", "2 million", "40%", "3x", "10th", "12-year", "1,200". */
+const WORD_VALUES: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+  thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, a: 1,
+};
+
+const YEAR_UNITS = new Set(['y', 'yr', 'yrs', 'year', 'years']);
+
+/** Spelled-out amount with a magnitude: "one million", "two hundred" (global: use with replace/matchAll copies). */
+const SPELLED_AMOUNT = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a)\s+(hundred|thousand|million|billion)\b/giu;
+
+/**
+ * Every quantity in a text: "$18K", "2 million", "two million", "40%", "3x", "10th", "500ms", "50GB", "12-year".
+ * Letters glued to a number are its unit; a following thousand/million/billion is its magnitude.
+ */
 export function quantities(text: string): Quantity[] {
   const out: Quantity[] = [];
-  const re =
-    /\$?(\d[\d,]*(?:\.\d+)?)(?:\s*-\s*|\s*)?(st|nd|rd|th|k|mm|mn|m|bn|b|x|thousand|million|billion)?(?![\p{L}\d])(\+?\s*-?\s*(?:years?|yrs?)\b)?/giu;
-  for (const m of text.matchAll(re)) {
+  const digits = /\$?(\d[\d,]*(?:\.\d+)?)([\p{L}%]*)(?:\s+(thousand|million|billion|bn|mn)\b)?(\+?\s*-?\s*(?:years?|yrs?)\b)?/giu;
+  for (const m of text.matchAll(digits)) {
     const core = m[1]!.replace(/,/g, '');
-    const suffix = (m[2] ?? '').toLowerCase();
-    const multiplier = MAGNITUDE[suffix];
+    const glued = (m[2] ?? '').toLowerCase().replace('%', '');
+    const spaced = (m[3] ?? '').toLowerCase();
+    const multiplier = MAGNITUDE[spaced] ?? MAGNITUDE[glued];
+    const isYears = !!m[4] || YEAR_UNITS.has(glued);
     const value = Number(core) * (multiplier ?? 1);
     out.push({
-      key:
-        suffix === 'x'
-          ? `${core}x`
-          : String(Number.isFinite(value) ? value : core),
+      key: glued === 'x' ? `${core}x` : String(Number.isFinite(value) ? value : core),
       core,
       hasMagnitude: multiplier !== undefined,
-      isYears: !!m[3],
+      isYears,
       raw: m[0].trim(),
     });
+  }
+  // Spelled-out amounts with a magnitude: "one million", "two hundred thousand" (value-compared like digits).
+  const words = new RegExp(SPELLED_AMOUNT.source, 'giu');
+  for (const m of text.matchAll(words)) {
+    const base = WORD_VALUES[m[1]!.toLowerCase()]!;
+    const value = base * (m[2]!.toLowerCase() === 'hundred' ? 100 : MAGNITUDE[m[2]!.toLowerCase()]!);
+    out.push({ key: String(value), core: String(value), hasMagnitude: true, isYears: false, raw: m[0] });
   }
   return out;
 }
@@ -435,7 +452,9 @@ export class FabricationGuardrail {
     }
 
     const sourceWords = new Set(sources.flatMap(numberWords));
-    for (const word of new Set(numberWords(text))) {
+    // Spelled-out amounts ("two million") were already compared by value above.
+    const withoutAmounts = text.replace(SPELLED_AMOUNT, ' ');
+    for (const word of new Set(numberWords(withoutAmounts))) {
       if (!sourceWords.has(word))
         violations.push({
           rule: 'NUMBER_NOT_IN_SOURCE',
