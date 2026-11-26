@@ -81,25 +81,25 @@ US6 phase covers the remaining account/data-ownership features.
 **Independent Test**: upload fixture resume → review → confirm → profile matches; re-upload → no duplicates.
 
 ### Tests (write first)
-- [ ] T031 [P] [US1] Fixtures: `backend/test/fixtures/resumes/` (sample-swe.pdf, sample-swe.docx, scanned.pdf, encrypted.pdf, fake.pdf.exe) and `backend/test/fixtures/agents/resume-parser.json`
-- [ ] T032 [P] [US1] Failing integration tests for profile CRUD per section, reorder, If-Match conflict, isolation in `backend/test/integration/profile.int-spec.ts`
-- [ ] T033 [P] [US1] Failing integration tests for upload flow (202 → job → parsed draft; confirm; discard; reparse; 413/415; NO_TEXT; ENCRYPTED; file download; delete) in `backend/test/integration/uploads.int-spec.ts`
-- [ ] T034 [P] [US1] Failing unit tests for ProfileMergeService (experience/education/skill/cert/project keys, added/duplicate/conflict) in `backend/src/uploads/profile-merge.service.spec.ts`
+- [X] T031 [P] [US1] Fixtures: `backend/test/fixtures/resumes/` (sample-swe.pdf, sample-swe.docx, scanned.pdf, encrypted.pdf, fake.pdf.exe) and `backend/test/fixtures/agents/resume-parser.json`
+- [X] T032 [P] [US1] Failing integration tests for profile CRUD per section, reorder, If-Match conflict, isolation in `backend/test/integration/profile.int-spec.ts`
+- [X] T033 [P] [US1] Failing integration tests for upload flow (202 → job → parsed draft; confirm; discard; reparse; 413/415; NO_TEXT; ENCRYPTED; file download; delete) in `backend/test/integration/uploads.int-spec.ts`
+- [X] T034 [P] [US1] Failing unit tests for ProfileMergeService (experience/education/skill/cert/project keys, added/duplicate/conflict) in `backend/src/uploads/profile-merge.service.spec.ts`
 
 ### Implementation
-- [ ] T035 [US1] Migration `ProfileSchema` (profiles, profile_summaries, experiences, experience_bullets, educations, skills, certifications, projects, profile_items with CHECKs, partial unique default summary, unique skill normalized name) — reversible — in `backend/src/database/migrations/`
-- [ ] T036 [P] [US1] Profile entities in `backend/src/profile/entities/`
-- [ ] T037 [P] [US1] Profile DTOs per section with class-validator (lengths, dates, URL http(s) only) in `backend/src/profile/dto/`
-- [ ] T038 [US1] ProfileRepository (aggregate load, user-scoped section repos) and ProfileService (get-or-create, section CRUD, reorder, version bump, completeness score) in `backend/src/profile/`
-- [ ] T039 [US1] ProfileController routes `/profile`, `/profile/:section`, `/profile/:section/:id`, `/profile/:section/reorder` in `backend/src/profile/profile.controller.ts`
-- [ ] T040 [US1] Migration + entity `resume_uploads` in `backend/src/database/migrations/` and `backend/src/uploads/entities/`
-- [ ] T041 [P] [US1] TextExtractor (file-type sniff, pdfjs-dist / mammoth, encrypted + <200 chars detection → error codes) in `backend/src/uploads/text-extractor.ts` with unit tests
-- [ ] T042 [P] [US1] Zod `ProfileDraft` schema + ResumeParserAgent (prompt `backend/src/ai/prompts/resume-parser.md` from resume-section-builder skill + extraction rules) in `backend/src/ai/schemas/profile-draft.ts`, `backend/src/ai/agents/resume-parser.agent.ts`
-- [ ] T043 [US1] ProfileMergeService (computes mergePlan; applies decisions transactionally) in `backend/src/uploads/profile-merge.service.ts`
-- [ ] T044 [US1] UploadsService + parse job handler + UploadsController (multipart ≤10 MB, list/get/confirm/discard/reparse/file/delete) in `backend/src/uploads/`
-- [ ] T045 [P] [US1] Web profile editor: section forms (react-hook-form + zod), add/edit/delete/reorder, completeness meter in `web/src/app/(app)/profile/` and `web/src/components/profile/`
-- [ ] T046 [P] [US1] Web upload + import review screen: dropzone, job polling, draft editor with low-confidence highlights, merge-plan decisions, confirm/discard in `web/src/app/(app)/profile/import/[uploadId]/page.tsx`
-- [ ] T047 [US1] E2E: register → upload fixture → confirm → profile shows data in `web/e2e/profile-import.spec.ts`
+- [X] T035 [US1] Migration `ProfileSchema` (profiles, profile_summaries, experiences, experience_bullets, educations, skills, certifications, projects, profile_items with CHECKs, partial unique default summary, unique skill normalized name) — reversible — in `backend/src/database/migrations/`
+- [X] T036 [P] [US1] Profile entities in `backend/src/profile/entities/`
+- [X] T037 [P] [US1] Profile DTOs per section with class-validator (lengths, dates, URL http(s) only) in `backend/src/profile/dto/`
+- [X] T038 [US1] ProfileRepository (aggregate load, user-scoped section repos) and ProfileService (get-or-create, section CRUD, reorder, version bump, completeness score) in `backend/src/profile/`
+- [X] T039 [US1] ProfileController routes `/profile`, `/profile/:section`, `/profile/:section/:id`, `/profile/:section/reorder` in `backend/src/profile/profile.controller.ts`
+- [X] T040 [US1] Migration + entity `resume_uploads` in `backend/src/database/migrations/` and `backend/src/uploads/entities/`
+- [X] T041 [P] [US1] TextExtractor (file-type sniff, pdfjs-dist / mammoth, encrypted + <200 chars detection → error codes) in `backend/src/uploads/text-extractor.ts` with unit tests
+- [X] T042 [P] [US1] Zod `ProfileDraft` schema + ResumeParserAgent (prompt `backend/src/ai/prompts/resume-parser.md` from resume-section-builder skill + extraction rules) in `backend/src/ai/schemas/profile-draft.ts`, `backend/src/ai/agents/resume-parser.agent.ts`
+- [X] T043 [US1] ProfileMergeService (computes mergePlan; applies decisions transactionally) in `backend/src/uploads/profile-merge.service.ts`
+- [X] T044 [US1] UploadsService + parse job handler + UploadsController (multipart ≤10 MB, list/get/confirm/discard/reparse/file/delete) in `backend/src/uploads/`
+- [X] T045 [P] [US1] Web profile editor: section forms (react-hook-form + zod), add/edit/delete/reorder, completeness meter in `web/src/app/(app)/profile/` and `web/src/components/profile/`
+- [X] T046 [P] [US1] Web upload + import review screen: dropzone, job polling, draft editor with low-confidence highlights, merge-plan decisions, confirm/discard in `web/src/app/(app)/profile/import/[uploadId]/page.tsx`
+- [X] T047 [US1] E2E: register → upload fixture → confirm → profile shows data in `web/e2e/profile-import.spec.ts`
 
 **Checkpoint**: US1 independently testable (MVP slice 1).
 

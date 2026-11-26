@@ -77,10 +77,7 @@ export class ProfileRepository {
     return {
       profile,
       summaries,
-      experiences: experiences.map((e) => ({
-        ...e,
-        bullets: bullets.filter((b) => b.experienceId === e.id),
-      })),
+      experiences: experiences.map((e) => Object.assign(e, { bullets: bullets.filter((b) => b.experienceId === e.id) })),
       educations,
       skills,
       certifications,
