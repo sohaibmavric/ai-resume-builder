@@ -4,6 +4,7 @@ import {
   RefreshTokenEntity,
   RefreshTokenFamilyRevocationEntity,
 } from '../auth/refresh-tokens/refresh-token.entity.js';
+import { JobDescription } from '../job-descriptions/job-description.entity.js';
 import { GenerationJob } from '../jobs/generation-job.entity.js';
 import { Profile } from '../profile/entities/profile.entity.js';
 import {
@@ -22,6 +23,7 @@ import { InitUsersSessions1764000000000 } from './migrations/1764000000000-InitU
 import { GenerationJobs1764000000001 } from './migrations/1764000000001-GenerationJobs.js';
 import { ProfileSchema1764000000002 } from './migrations/1764000000002-ProfileSchema.js';
 import { ResumeUploads1764000000003 } from './migrations/1764000000003-ResumeUploads.js';
+import { JobDescriptions1764000000004 } from './migrations/1764000000004-JobDescriptions.js';
 import { SnakeNamingStrategy } from './snake-naming.strategy.js';
 
 /** Explicit lists (no globs) so the same config works in the app, the CLI (dist) and Vitest. */
@@ -39,8 +41,9 @@ export const entities = [
   Project,
   ProfileItem,
   ResumeUpload,
+  JobDescription,
 ];
-export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003];
+export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003, JobDescriptions1764000000004];
 
 export function buildDataSourceOptions(url: string): DataSourceOptions {
   return {

@@ -1,0 +1,15 @@
+Staff Machine Learning Engineer
+
+Join our research platform team to ship large language model products to millions of users.
+
+Requirements:
+- Expert in Rust and C++ for high-performance inference
+- Deep experience with PyTorch, TensorFlow and machine learning model serving
+- Kafka, Spark and Airflow data pipelines
+- Salesforce and HubSpot integrations
+- AWS Certified Machine Learning Specialty
+- 10+ years leading teams of 20+ engineers
+
+Nice to have:
+- Published papers on natural language processing
+- Experience with Snowflake and dbt

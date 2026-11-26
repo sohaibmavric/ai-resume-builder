@@ -10,6 +10,7 @@ import { ApiExceptionFilter } from './common/filters/api-exception.filter.js';
 import { APP_ENV, AppConfigModule } from './config/config.module.js';
 import type { Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
+import { JobDescriptionsModule } from './job-descriptions/job-descriptions.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -46,6 +47,7 @@ import { UsersModule } from './users/users.module.js';
     StorageModule,
     ProfileModule,
     UploadsModule,
+    JobDescriptionsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
