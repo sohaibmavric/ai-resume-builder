@@ -12,6 +12,8 @@ import type {
   JobDescriptionSummary,
   ResumeDetail,
   ResumeSummary,
+  RevisionComparison,
+  RevisionMeta,
 } from './resume-types';
 
 const jdsKey = ['job-descriptions'] as const;
@@ -204,5 +206,31 @@ export function useSaveDesign(resumeId: string, revisionNumber: number | undefin
       queryClient.setQueryData(resumeKey(resumeId), detail);
       void queryClient.invalidateQueries({ queryKey: resumesKey });
     },
+  });
+}
+
+export function useRevisions(resumeId: string, currentRevisionId: string | undefined) {
+  const { api } = useAuth();
+  return useQuery({
+    queryKey: ['resumes', resumeId, 'revisions', currentRevisionId],
+    queryFn: () => api.get<RevisionMeta[]>(`/resumes/${resumeId}/revisions`),
+  });
+}
+
+export function useDuplicateResume() {
+  const { api } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.post<ResumeDetail>(`/resumes/${id}/duplicate`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: resumesKey }),
+  });
+}
+
+export function useCompare(a: string | null, b: string | null) {
+  const { api } = useAuth();
+  return useQuery({
+    queryKey: ['compare', a, b],
+    queryFn: () => api.get<RevisionComparison>(`/resumes/compare?a=${a}&b=${b}`),
+    enabled: !!a && !!b,
   });
 }

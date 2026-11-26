@@ -155,3 +155,22 @@ export interface ResumeRevision {
 export interface ResumeDetail extends ResumeSummary {
   revision: ResumeRevision | null;
 }
+
+export interface RevisionMeta {
+  id: string;
+  revisionNumber: number;
+  source: 'ai_generate' | 'section_regenerate' | 'user_edit' | 'design_change' | 'duplicate';
+  scoreAfter: number;
+  pageCount: number | null;
+  createdAt: string;
+}
+
+export interface RevisionComparison {
+  a: { id: string; resumeId: string; resumeName: string; revisionNumber: number; scoreAfter: number; templateId: string; createdAt: string };
+  b: { id: string; resumeId: string; resumeName: string; revisionNumber: number; scoreAfter: number; templateId: string; createdAt: string };
+  scoreDelta: number;
+  summary: { a: string | null; b: string | null; changed: boolean };
+  sections: Array<{ key: string; title: string; onlyInA: string[]; onlyInB: string[]; unchanged: number }>;
+  design: Array<{ field: string; a: unknown; b: unknown }>;
+  keywords: { onlyInA: string[]; onlyInB: string[] };
+}

@@ -5,11 +5,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { KeywordChips } from '@/components/jobs/keyword-chips';
 import { DesignPanel } from '@/components/resume/design-panel';
+import { HistoryPanel } from '@/components/resume/history-panel';
 import { ReviewPanel } from '@/components/resume/review-panel';
 import { ScoreGauge } from '@/components/resume/score';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/api/errors';
-import { useDeleteResume, useResume, useUpdateResume } from '@/lib/api/resume-hooks';
+import { useDeleteResume, useDuplicateResume, useResume, useUpdateResume } from '@/lib/api/resume-hooks';
 import { APPLICATION_STATUSES, type ApplicationStatus } from '@/lib/api/resume-types';
 import { useAuth } from '@/lib/auth/auth-context';
 
@@ -50,9 +51,11 @@ export default function ResumeDetailPage() {
   const { data: resume, isLoading, error } = useResume(id);
   const update = useUpdateResume(id);
   const remove = useDeleteResume();
+  const duplicate = useDuplicateResume();
+  const [renaming, setRenaming] = useState<string | null>(null);
   const revision = resume?.revision ?? null;
   const { pdf, error: pdfError } = usePdf(id, revision?.id);
-  const [tab, setTab] = useState<'review' | 'design' | 'preview'>('review');
+  const [tab, setTab] = useState<'review' | 'design' | 'history' | 'preview'>('review');
 
   if (isLoading) return <p role="status">Loading…</p>;
   if (error || !resume || !revision)
@@ -72,7 +75,41 @@ export default function ResumeDetailPage() {
           <Link href="/resumes" className="text-sm text-indigo-600 hover:underline">
             ← Resumes
           </Link>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{resume.name}</h1>
+          {renaming === null ? (
+            <h1 className="mt-2 flex items-center gap-2 text-2xl font-semibold tracking-tight">
+              {resume.name}
+              <Button variant="ghost" className="px-2 py-1 text-xs font-normal" onClick={() => setRenaming(resume.name)}>
+                Rename
+              </Button>
+            </h1>
+          ) : (
+            <form
+              className="mt-2 flex items-center gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (renaming.trim()) await update.mutateAsync({ name: renaming.trim() });
+                setRenaming(null);
+              }}
+            >
+              <label htmlFor="rename" className="sr-only">
+                Resume name
+              </label>
+              <input
+                id="rename"
+                autoFocus
+                value={renaming}
+                maxLength={160}
+                onChange={(e) => setRenaming(e.target.value)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-lg"
+              />
+              <Button type="submit" loading={update.isPending}>
+                Save
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setRenaming(null)}>
+                Cancel
+              </Button>
+            </form>
+          )}
           <p className="text-sm text-slate-500">
             For{' '}
             <Link href={`/jobs/${resume.jobDescription.id}`} className="text-indigo-600 hover:underline">
@@ -105,6 +142,16 @@ export default function ResumeDetailPage() {
               Download PDF
             </a>
           ) : null}
+          <Button
+            variant="secondary"
+            loading={duplicate.isPending}
+            onClick={async () => {
+              const copy = await duplicate.mutateAsync(id);
+              router.push(`/resumes/${copy.id}`);
+            }}
+          >
+            Duplicate
+          </Button>
           <Button
             variant="ghost"
             className="text-red-600"
@@ -152,7 +199,7 @@ export default function ResumeDetailPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div role="tablist" aria-label="Resume view" className="flex border-b border-slate-200">
-            {(['review', 'design', 'preview'] as const).map((t) => (
+            {(['review', 'design', 'history', 'preview'] as const).map((t) => (
               <button
                 key={t}
                 role="tab"
@@ -162,7 +209,7 @@ export default function ResumeDetailPage() {
                 onClick={() => setTab(t)}
                 className={`px-4 py-2.5 text-sm font-medium ${tab === t ? 'border-b-2 border-indigo-600 text-indigo-700' : 'text-slate-500 hover:text-slate-800'}`}
               >
-                {t === 'review' ? 'Review changes' : t === 'design' ? 'Design' : 'PDF preview'}
+                {{ review: 'Review changes', design: 'Design', history: 'History', preview: 'PDF preview' }[t]}
               </button>
             ))}
           </div>
@@ -171,6 +218,9 @@ export default function ResumeDetailPage() {
           </div>
           <div id="panel-design" role="tabpanel" aria-labelledby="tab-design" hidden={tab !== 'design'}>
             {tab === 'design' ? <DesignPanel resume={resume} /> : null}
+          </div>
+          <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden={tab !== 'history'}>
+            {tab === 'history' ? <HistoryPanel resume={resume} /> : null}
           </div>
           <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" hidden={tab !== 'preview'} className="bg-slate-100">
             {pdf ? (
