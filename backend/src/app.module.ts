@@ -13,6 +13,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { JobDescriptionsModule } from './job-descriptions/job-descriptions.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { RenderingModule } from './rendering/rendering.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -48,6 +49,7 @@ import { UsersModule } from './users/users.module.js';
     ProfileModule,
     UploadsModule,
     JobDescriptionsModule,
+    RenderingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -22,9 +22,19 @@
     "test:int": "vitest run --config ./vitest.config.int.ts",
     "migration:run": "nest build && typeorm migration:run -d dist/database/data-source.js",
     "migration:revert": "nest build && typeorm migration:revert -d dist/database/data-source.js",
-    "migration:verify": "nest build && typeorm migration:run -d dist/database/data-source.js && typeorm migration:revert -d dist/database/data-source.js && typeorm migration:run -d dist/database/data-source.js"
+    "migration:verify": "nest build && typeorm migration:run -d dist/database/data-source.js && typeorm migration:revert -d dist/database/data-source.js && typeorm migration:run -d dist/database/data-source.js",
+    "test:ats": "vitest run --config ./vitest.config.ats.ts",
+    "test:ats:full": "TEST_ATS_FULL=1 vitest run --config ./vitest.config.ats.ts"
   },
   "dependencies": {
+    "@fontsource/arimo": "^5.3.0",
+    "@fontsource/carlito": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/lato": "^5.3.0",
+    "@fontsource/merriweather": "^5.3.0",
+    "@fontsource/roboto": "^5.3.0",
+    "@fontsource/source-sans-3": "^5.3.1",
+    "@fontsource/tinos": "^5.3.0",
     "@nestjs/authentication": "^0.1.7",
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
