@@ -102,7 +102,8 @@ export class PageFitService {
         return true;
       }
       // Condense the oldest role beyond the first two.
-      const condensable = items.slice(2).at(-1);
+      // Never hide locked bullets by condensing their role.
+      const condensable = items.slice(2).filter((i) => !i.bullets.some((b) => b.locked)).at(-1);
       if (condensable) {
         condensable.condensed = true;
         content.omitted.push({

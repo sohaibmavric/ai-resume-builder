@@ -3,10 +3,12 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
@@ -15,7 +17,10 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import { designSettingsSchema } from '../ai/schemas/resume-content.schema.js';
 import type { AuthUser } from '../users/users.repository.js';
+import { ApiException } from '../common/filters/api-exception.filter.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { APPLICATION_STATUSES } from './entities.js';
+import { RevisionService } from './revision.service.js';
 import {
   ResumesService,
   type ResumeDetail,
@@ -23,6 +28,25 @@ import {
 } from './resumes.service.js';
 
 const idSchema = z.uuid();
+const sectionKeySchema = z.string().min(1).max(80);
+
+const bulletActionSchema = z.strictObject({
+  action: z.enum(['accept', 'reject', 'edit', 'lock', 'unlock']),
+  text: z.string().max(500).optional(),
+});
+
+const sectionLockSchema = z.strictObject({ locked: z.boolean() });
+
+/** If-Match carries the revision number the client last saw. */
+function revisionFromIfMatch(value: string | undefined): number | undefined {
+  if (value === undefined || value === '') return undefined;
+  const n = Number(value.replace(/^W\//, '').replace(/"/g, ''));
+  if (!Number.isInteger(n) || n < 1)
+    throw new ApiException(422, 'VALIDATION_FAILED', 'Invalid If-Match header');
+  return n;
+}
+
+const REGENERABLE = new Set(['experience', 'summary']);
 
 const generateSchema = z.strictObject({
   jobDescriptionId: z.uuid(),
@@ -49,7 +73,11 @@ const updateSchema = z
 
 @Controller('resumes')
 export class ResumesController {
-  constructor(private readonly resumes: ResumesService) {}
+  constructor(
+    private readonly resumes: ResumesService,
+    private readonly revisions: RevisionService,
+    private readonly jobs: JobsService,
+  ) {}
 
   @Post()
   @HttpCode(202)
@@ -118,5 +146,105 @@ export class ResumesController {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(buffer);
+  }
+
+  @Get(':id/revisions')
+  listRevisions(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.revisions.list(user.id, id);
+  }
+
+  @Patch(':id/bullets/:bulletId')
+  async bulletAction(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('bulletId', { schema: z.string().min(1).max(120) }) bulletId: string,
+    @Body({ schema: bulletActionSchema })
+    body: z.infer<typeof bulletActionSchema>,
+    @Headers('if-match') ifMatch?: string,
+  ): Promise<ResumeDetail> {
+    await this.revisions.bulletAction(
+      user.id,
+      id,
+      bulletId,
+      body.action,
+      body.text,
+      revisionFromIfMatch(ifMatch),
+    );
+    return this.resumes.get(user.id, id);
+  }
+
+  @Put(':id/content')
+  async saveContent(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body() body: unknown,
+    @Headers('if-match') ifMatch?: string,
+  ): Promise<ResumeDetail> {
+    await this.revisions.saveContent(
+      user.id,
+      id,
+      body,
+      revisionFromIfMatch(ifMatch),
+    );
+    return this.resumes.get(user.id, id);
+  }
+
+  @Patch(':id/sections/:sectionKey')
+  async lockSection(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('sectionKey', { schema: sectionKeySchema }) sectionKey: string,
+    @Body({ schema: sectionLockSchema })
+    body: z.infer<typeof sectionLockSchema>,
+    @Headers('if-match') ifMatch?: string,
+  ): Promise<ResumeDetail> {
+    await this.revisions.setSectionLock(
+      user.id,
+      id,
+      sectionKey,
+      body.locked,
+      revisionFromIfMatch(ifMatch),
+    );
+    return this.resumes.get(user.id, id);
+  }
+
+  /** AI regeneration of one section (FR-041). Locked content is preserved. Counts toward the daily AI quota. */
+  @Post(':id/sections/:sectionKey/regenerate')
+  @HttpCode(202)
+  async regenerate(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('sectionKey', { schema: sectionKeySchema }) sectionKey: string,
+  ): Promise<{ jobId: string; subjectId: string }> {
+    const { revision } = await this.revisions.current(user.id, id);
+    if (!REGENERABLE.has(sectionKey)) {
+      throw new ApiException(
+        422,
+        'SECTION_NOT_REGENERABLE',
+        'Only the summary and experience sections can be regenerated',
+      );
+    }
+    const locked =
+      sectionKey === 'summary'
+        ? revision.content.summary?.locked
+        : revision.content.sections.find((s) => s.key === sectionKey)?.locked;
+    if (locked)
+      throw new ApiException(
+        409,
+        'SECTION_LOCKED',
+        'Unlock this section to regenerate it',
+      );
+    const job = await this.jobs.enqueue(user.id, 'regenerate_section', {
+      subjectId: id,
+      input: {
+        resumeId: id,
+        sectionKey,
+        expectedRevision: revision.revisionNumber,
+      },
+    });
+    return { jobId: job.id, subjectId: id };
   }
 }

@@ -33,8 +33,9 @@ export class JobError extends Error {
 export class JobHandlerRegistry {
   private readonly handlers = new Map<JobType, JobHandler>();
 
-  register(handler: JobHandler): void {
-    if (this.handlers.has(handler.type))
+  /** `replace` lets tests swap a handler; in the app every type has exactly one handler. */
+  register(handler: JobHandler, options: { replace?: boolean } = {}): void {
+    if (this.handlers.has(handler.type) && !options.replace)
       throw new Error(`Duplicate job handler for ${handler.type}`);
     this.handlers.set(handler.type, handler);
   }

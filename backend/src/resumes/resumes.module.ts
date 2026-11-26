@@ -13,6 +13,8 @@ import { ProfileModule } from '../profile/profile.module.js';
 import { ResumeRevision, TailoredResume } from './entities.js';
 import { ResumesController } from './resumes.controller.js';
 import { ResumesService } from './resumes.service.js';
+import { RegenerateSectionHandler } from './regenerate-section.handler.js';
+import { RevisionService } from './revision.service.js';
 import { TailorResumeHandler } from './tailor-resume.handler.js';
 
 /** Resumes cascade with the user; export includes every revision. */
@@ -58,6 +60,8 @@ export class ResumesDataContributor implements AccountDataContributor {
   providers: [
     ResumesService,
     TailorResumeHandler,
+    RegenerateSectionHandler,
+    RevisionService,
     TailoringPipelineService,
     PageFitService,
     FabricationGuardrail,

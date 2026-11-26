@@ -35,7 +35,7 @@ describe('Jobs (integration)', () => {
 
   beforeAll(async () => {
     t = await createTestApp({ AI_DAILY_QUOTA: '3', JOB_TIMEOUT_MS: '300' });
-    t.app.get(JobHandlerRegistry).register(probe);
+    t.app.get(JobHandlerRegistry).register(probe, { replace: true });
     jobs = t.app.get(JobsService);
   });
 
