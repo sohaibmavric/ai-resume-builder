@@ -1,8 +1,4 @@
 import { RefreshTokenEntity } from '../../src/auth/refresh-tokens/refresh-token.entity.js';
-import {
-  JobHandlerRegistry,
-  type JobHandler,
-} from '../../src/jobs/job-handler.js';
 import { JobsService } from '../../src/jobs/jobs.service.js';
 import {
   createTestApp,
