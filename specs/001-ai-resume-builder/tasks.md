@@ -190,10 +190,10 @@ templates, 8 themes, 8 fonts.
 
 ## Phase 9: Polish & Cross-Cutting
 
-- [ ] T090 [P] Dashboard (profile completeness, recent resumes, JD list) in `web/src/app/(app)/dashboard/page.tsx`
+- [X] T090 [P] Dashboard (profile completeness, recent resumes, JD list) in `web/src/app/(app)/dashboard/page.tsx`
 - [ ] T091 [P] AI eval script for SC-002 / SC-004 / SC-005 against real API (manual) in `backend/scripts/eval-ai.ts`
 - [ ] T092 [P] Backend + web Dockerfiles (multi-stage; backend includes Chromium deps) and CI workflow (lint, typecheck, unit, integration, ATS subset, migration verify, e2e) in `.github/workflows/ci.yml`
-- [ ] T093 Security pass: isolation tests across all resources, log redaction check, upload fuzz cases, rate limits in `backend/test/integration/security.int-spec.ts`
+- [X] T093 Security pass: isolation tests across all resources, log redaction check, upload fuzz cases, rate limits in `backend/test/integration/security.int-spec.ts`
 - [ ] T094 Run quickstart.md validation end to end and update docs
 
 ---
