@@ -55,6 +55,8 @@ export interface SectionBuilderInput {
   job: JobDigest;
   targetPages: 1 | 2;
   preferredSummaryId: string | null;
+  /** Optional user-approved improvement to apply (style/ordering only; never new facts). */
+  instruction?: string;
 }
 
 export interface BulletWriterInput {
@@ -68,6 +70,8 @@ export interface BulletWriterInput {
   jobKeywords: string[];
   maxBullets: number;
   lockedBulletIds: string[];
+  /** Optional user-approved improvement to apply (style/ordering only; never new facts). */
+  instruction?: string;
 }
 
 export interface FactCheckInput {

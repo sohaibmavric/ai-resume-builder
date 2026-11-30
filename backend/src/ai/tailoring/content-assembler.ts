@@ -126,7 +126,7 @@ export function assembleContent({
 
   const projectsById = new Map(a.projects.map((x) => [x.id, x]));
   const projects = [...plan.projects]
-    .filter((x) => x.relevance > 0 && projectsById.has(x.entryId))
+    .filter((x) => projectsById.has(x.entryId))
     .sort((x, y) => y.relevance - x.relevance)
     .map((x) => projectsById.get(x.entryId)!);
   if (projects.length) {

@@ -220,7 +220,7 @@ paths:
       responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/JobDescription' } } } } }
     delete:
       tags: [job-descriptions]
-      responses: { '204': { description: Deleted }, '409': { description: Has resumes; pass ?cascade=true } }
+      responses: { '204': { description: Deleted }, '409': { description: 'Has resumes; pass ?cascade=true' } }
   /job-descriptions/{id}/reanalyze:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post: { tags: [job-descriptions], responses: { '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } } } }
@@ -319,8 +319,50 @@ paths:
       - { name: sectionKey, in: path, required: true, schema: { type: string } }
     post:
       tags: [resumes]
-      description: Re-run AI for one section; locked items preserved. Returns job.
+      description: |
+        Re-run AI for one section; locked items preserved. Returns job. Optionally applies an ATS recommendation:
+        pass `recommendationId` (its text becomes the instruction) or a free-text `instruction`. The instruction can
+        only rephrase/reorder profile facts; guardrails and fact checks still apply. Job result:
+        `{ resumeId, revisionId, sectionKey, applied, appliedRecommendationIds, blockedByGuardrails }`. When applying
+        and nothing could be changed safely, `applied` is false and no revision is created.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                recommendationId: { type: string, maxLength: 64 }
+                instruction: { type: string, minLength: 1, maxLength: 400 }
       responses: { '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } }, '429': { $ref: '#/components/responses/RateLimited' } }
+  /resumes/{id}/recommendations/apply:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [resumes]
+      description: |
+        Apply several `rewrite` recommendations (summary/experience) as ONE new revision. 422 RECOMMENDATION_NOT_APPLICABLE
+        for needs_input or already-applied ids; 404 RECOMMENDATION_NOT_FOUND; 409 SECTION_LOCKED. Returns job.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recommendationIds]
+              additionalProperties: false
+              properties:
+                recommendationIds: { type: array, minItems: 1, maxItems: 12, items: { type: string } }
+      responses: { '202': { content: { application/json: { schema: { $ref: '#/components/schemas/JobAccepted' } } } }, '429': { $ref: '#/components/responses/RateLimited' } }
+  /resumes/{id}/revisions/{revisionId}/restore:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: revisionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { $ref: '#/components/parameters/IfMatch' }
+    post:
+      tags: [resumes]
+      description: Restore an earlier revision as a NEW revision (append-only history); used to undo an applied recommendation. Recorded with source user_edit.
+      responses: { '201': { content: { application/json: { schema: { $ref: '#/components/schemas/ResumeDetail' } } } }, '412': { description: Revision conflict } }
   /resumes/{id}/design:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put:
@@ -497,6 +539,7 @@ components:
         applicationStatus: { $ref: '#/components/schemas/ApplicationStatus' }
         templateId: { type: string }
         scoreAfter: { type: integer }
+        profileVersion: { type: integer, nullable: true, description: Profile version the current revision was built from; compare with GET /profile version to detect a stale resume }
         revisionCount: { type: integer }
         updatedAt: { type: string, format: date-time }
     RevisionMeta:
@@ -527,7 +570,17 @@ components:
                   properties:
                     overall: { type: integer }
                     checks: { type: array, items: { type: object, properties: { id: { type: string }, passed: { type: boolean }, message: { type: string } } } }
-                    recommendations: { type: array, items: { type: object, properties: { severity: { type: string }, message: { type: string }, section: { type: string } } } }
+                    recommendations:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id: { type: string, description: stable id; filled for older resumes on read }
+                          kind: { type: string, enum: [rewrite, needs_input], description: rewrite = only rephrases/reorders existing profile content (summary/experience) }
+                          severity: { type: string, enum: [high, medium, low] }
+                          message: { type: string }
+                          section: { type: string, nullable: true }
+                    appliedRecommendationIds: { type: array, items: { type: string }, description: recommendations applied up to this revision }
                 guardrailReport: { type: object, properties: { violations: { type: array, items: { type: object } } } }
                 pageCount: { type: integer }
     Catalog:

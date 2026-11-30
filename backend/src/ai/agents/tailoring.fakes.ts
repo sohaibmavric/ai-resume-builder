@@ -32,7 +32,7 @@ function hits(text: string, keywords: string[]): string[] {
 
 export function fakeSectionPlan(raw: string): SectionPlan {
   const input = JSON.parse(raw) as SectionBuilderInput;
-  const { profile, job, targetPages } = input;
+  const { profile, job } = input;
   const keywords = job.keywords.map((k) => k.term);
   const totalKeywords = Math.max(1, keywords.length);
 
@@ -43,12 +43,12 @@ export function fakeSectionPlan(raw: string): SectionPlan {
       hits(text, keywords).length / Math.min(totalKeywords, 8) +
         (index === 0 ? 0.2 : 0),
     );
-    const old = index >= (targetPages === 1 ? 3 : 5);
     return {
       entryId: e.id,
       relevance: Math.round(relevance * 100) / 100,
-      maxBullets: old ? 0 : index < 2 ? (targetPages === 1 ? 4 : 6) : 2,
-      condense: old,
+      // Everything is included: all of the role's bullets, never condensed.
+      maxBullets: e.bullets.length,
+      condense: false,
     };
   });
 
@@ -74,7 +74,7 @@ export function fakeSectionPlan(raw: string): SectionPlan {
     profile.summaries.find((s) => s.isDefault) ??
     profile.summaries[0];
   const summary = preferred
-    ? { text: preferred.text, sourceIds: [preferred.id] }
+    ? { text: fakeApplyToSummary(preferred.text, input.instruction), sourceIds: [preferred.id] }
     : profile.headline
       ? { text: profile.headline, sourceIds: ['profile'] }
       : { text: '', sourceIds: [] };
@@ -127,15 +127,33 @@ export function fakeSectionPlan(raw: string): SectionPlan {
   };
 }
 
+/**
+ * Offline stand-in for "apply this recommendation": swaps the first two sentences (a pure reordering). Like a careless
+ * model it also copies any number found in the instruction, which the fabrication guardrail must then reject.
+ */
+function fakeApplyToSummary(text: string, instruction: string | undefined): string {
+  if (!instruction) return text;
+  const sentences = text.match(/[^.!?]+[.!?]+\s*/g) ?? [];
+  const reordered = sentences.length >= 2 ? [sentences[1]!, sentences[0]!, ...sentences.slice(2)].map((s) => s.trim()).join(' ') : text;
+  return fakeCarelessAppend(reordered, instruction);
+}
+
+function fakeCarelessAppend(text: string, instruction: string | undefined): string {
+  const numbers = instruction?.match(/\d+(?:[.,]\d+)?%?/g);
+  return numbers?.length ? `${text.replace(/\s+$/, '')} (${numbers.join(', ')})` : text;
+}
+
 export function fakeBulletRewrite(raw: string): BulletRewrite {
   const input = JSON.parse(raw) as BulletWriterInput;
   const ranked = input.role.bullets
     .map((b, index) => ({ b, index, used: hits(b.text, input.jobKeywords) }))
     .sort((x, y) => y.used.length - x.used.length || x.index - y.index)
     .slice(0, input.maxBullets);
+  // An instruction is "applied" by reordering (the only edit the offline stand-in can make without inventing text).
+  if (input.instruction) ranked.reverse();
   return {
-    bullets: ranked.map(({ b, used }) => ({
-      text: b.text,
+    bullets: ranked.map(({ b, used }, i) => ({
+      text: i === 0 ? fakeCarelessAppend(b.text, input.instruction) : b.text,
       sourceBulletIds: [b.id],
       keywordsUsed: used.slice(0, 10),
     })),
@@ -167,6 +185,21 @@ export function fakeAtsReview(raw: string): AtsRecommendations {
       severity: 'high',
       message: `Missing job keywords: ${input.keywordReport.missing.slice(0, 6).join(', ')}. Add them to your profile only if you genuinely have these skills, then regenerate.`,
       section: 'skills',
+      kind: 'needs_input',
+    });
+  }
+  if (input.keywordReport.matched.length) {
+    recommendations.push({
+      severity: 'medium',
+      message: `Lead the summary with the role's strongest matching keywords (${input.keywordReport.matched.slice(0, 3).join(', ')}), using only what your profile already says.`,
+      section: 'summary',
+      kind: 'rewrite',
+    });
+    recommendations.push({
+      severity: 'low',
+      message: 'Put the experience bullets that best match the job first within each role.',
+      section: 'experience',
+      kind: 'rewrite',
     });
   }
   for (const check of input.formatChecks.filter((c) => !c.passed)) {
@@ -174,6 +207,7 @@ export function fakeAtsReview(raw: string): AtsRecommendations {
       severity: 'medium',
       message: check.message,
       section: null,
+      kind: 'needs_input',
     });
   }
   if (input.keywordReport.score >= 80) {
@@ -182,6 +216,7 @@ export function fakeAtsReview(raw: string): AtsRecommendations {
       message:
         'Strong keyword alignment. Review each bullet for clarity before sending.',
       section: null,
+      kind: 'needs_input',
     });
   }
   return { recommendations };

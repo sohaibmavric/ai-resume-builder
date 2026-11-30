@@ -33,15 +33,25 @@ export interface AtsCheck {
   message: string;
 }
 
+export type RecommendationKind = 'rewrite' | 'needs_input';
+
+export interface AtsRecommendation {
+  /** Stable id (absent on resumes generated before recommendations could be applied). */
+  id?: string;
+  /** Absent on old resumes: clients treat a set `section` as rewrite, otherwise needs_input. */
+  kind?: RecommendationKind;
+  severity: 'high' | 'medium' | 'low';
+  message: string;
+  section: string | null;
+}
+
 export interface AtsReport {
   /** Blend of keyword score and format checks, 0–100. */
   overall: number;
   checks: AtsCheck[];
-  recommendations: Array<{
-    severity: 'high' | 'medium' | 'low';
-    message: string;
-    section: string | null;
-  }>;
+  recommendations: AtsRecommendation[];
+  /** Ids of recommendations applied (via section regeneration) up to this revision. */
+  appliedRecommendationIds?: string[];
 }
 
 export interface GuardrailReport {

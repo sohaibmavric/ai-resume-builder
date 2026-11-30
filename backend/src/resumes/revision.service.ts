@@ -36,6 +36,8 @@ export interface SaveOptions {
   fit?: boolean;
   /** Extra guardrail findings to record with the new revision. */
   guardrail?: GuardrailReport;
+  /** Replaces the applied-recommendation ids; by default the previous revision's are carried over. */
+  appliedRecommendationIds?: string[];
 }
 
 type Mutator = (
@@ -199,6 +201,28 @@ export class RevisionService {
   }
 
   /**
+   * Restores an earlier revision as a NEW revision (history is append-only). Used to undo an applied recommendation.
+   * The restored revision also restores which recommendations were applied at that point.
+   */
+  async restore(
+    userId: string,
+    resumeId: string,
+    revisionId: string,
+    expectedRevision?: number,
+  ): Promise<ResumeRevision> {
+    const { resume, revision: current } = await this.current(userId, resumeId);
+    if (current.id === revisionId) throw new ApiException(409, 'ALREADY_CURRENT', 'That is already the current revision');
+    const target = await this.revisions.findOneBy({ id: revisionId, tailoredResumeId: resume.id });
+    if (!target) throw new NotFoundException('Revision not found');
+    return this.save(userId, resumeId, () => ({ content: target.content, design: target.design }), {
+      // No dedicated source value exists (the column is CHECK-constrained); a restore is recorded as the user's edit.
+      source: 'user_edit',
+      expectedRevision,
+      appliedRecommendationIds: target.atsReport.appliedRecommendationIds ?? [],
+    });
+  }
+
+  /**
    * Applies a change, flags unverifiable user edits, re-renders and re-scores, then appends the revision. The
    * revision counter is re-checked under a row lock so concurrent saves cannot both win (412 for the loser).
    */
@@ -275,6 +299,9 @@ export class RevisionService {
             checks: evaluated.checks,
             // Recommendations come from the AI review at generation time; edits keep them.
             recommendations: revision.atsReport.recommendations,
+            ...((options.appliedRecommendationIds ?? revision.atsReport.appliedRecommendationIds)
+              ? { appliedRecommendationIds: options.appliedRecommendationIds ?? revision.atsReport.appliedRecommendationIds }
+              : {}),
           },
           guardrailReport: {
             violations: [...(options.guardrail?.violations ?? [])],

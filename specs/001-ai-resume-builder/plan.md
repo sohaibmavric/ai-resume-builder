@@ -128,7 +128,7 @@ POST /resumes → job(tailor_resume) →
  4. BulletWriterAgent × selected entries (parallel, max 4 concurrent; FactCheck output guardrail)
  5. ContentAssembler: copy structured facts from profile by id + AI text → ResumeContent
  6. FabricationGuardrail(content, profile) → revert violating items, record report
- 7. PageFitService: render → count pages → trim/condense → content.omitted
+ 7. PageFitService: render → count pages → tighten layout only (font/margins/line height); never removes content; target is soft (pageCount > targetPages is reported via the page_length check)
  8. scoreAfter = MatchScore(analysis, contentText); FormatChecks(pdfText); AtsOptimizerAgent → recommendations
  9. insert tailored_resume + revision #1 (immutable); job succeeded {resumeId}
 ```

@@ -2,7 +2,21 @@ import type { ResumeContent } from '../schemas/resume-content.schema.js';
 import type { AtsCheck } from '../../resumes/entities.js';
 import { STANDARD_TITLES } from './content-assembler.js';
 
-const squash = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+/**
+ * Canonical form for "is this text in the PDF". Only two extraction artefacts are forgiven: a soft line wrap inside a
+ * hyphenated word ("event-" / "driven" extracts as "event- driven") and ligature code points (ﬁ → fi, via NFKC).
+ * Other whitespace differences still count, so broken spacing such as "S o f t w a r e" is still detected.
+ */
+const squash = (s: string) =>
+  s
+    .normalize('NFKC')
+    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/- /g, '-')
+    .trim()
+    .toLowerCase();
+
+const preview = (s: string) => (s.length > 48 ? `${s.slice(0, 45).trimEnd()}…` : s);
 
 export interface FormatCheckInput {
   content: ResumeContent;
@@ -65,7 +79,7 @@ export function runFormatChecks({
       message:
         missingText.length === 0
           ? 'All text is selectable and extracts in order'
-          : `${missingText.length} item(s) could not be extracted from the PDF`,
+          : `${missingText.length} item(s) could not be extracted from the PDF, e.g. “${preview(missingText[0]!)}”`,
     },
     {
       id: 'standard_headings',
@@ -90,7 +104,7 @@ export function runFormatChecks({
       message:
         pageCount <= targetPages
           ? `Fits on ${targetPages} page${targetPages > 1 ? 's' : ''}`
-          : `Runs to ${pageCount} pages (target ${targetPages})`,
+          : `Runs to ${pageCount} pages (target ${targetPages}). All your profile content is included${pageCount - targetPages >= 2 ? '; this is well over the target, so consider removing entries from your profile' : ''}.`,
     },
     {
       id: 'dates_consistent',

@@ -72,7 +72,8 @@ extractable, the match score improved, and every statement in the resume traces 
    selectable and extractable in the correct reading order, the file includes document title/author/keywords
    metadata, and it is named `Firstname_Lastname_Company_Role.pdf`.
 6. **Given** a target length of 1 page, **When** the resume is generated, **Then** the exported PDF fits on one
-   page; if content cannot fit without dropping relevant material, the user is told what was omitted.
+   page when layout tightening (font, margins, spacing) allows; otherwise it runs to more pages and the user is told the
+   target was exceeded. No profile content is ever dropped to fit.
 
 ---
 
@@ -96,6 +97,12 @@ confirm rejected/edited/locked content is preserved and the match score updates.
 3. **Given** an inline edit, **When** the user saves, **Then** the match score and ATS report are recalculated.
 4. **Given** an inline edit that introduces a new claim not in the profile, **When** saved, **Then** the user is
    warned it is not backed by their profile (user edits are allowed; AI never adds such claims).
+5. **Given** a `rewrite` recommendation, **When** the user clicks Apply, **Then** a new revision is created from
+   the existing profile facts only, scores and ATS checks update, the recommendation shows "Applied" with Undo, and
+   Undo restores the previous content as a new revision.
+6. **Given** a recommendation whose application would require a number, metric or skill not in the profile (or a
+   `needs_input` recommendation), **When** the user acts on it, **Then** no such claim appears in the resume; the
+   user is told it could not be applied without inventing facts, or is sent to the Profile assistant instead.
 
 ---
 
@@ -248,6 +255,15 @@ their password, exports all their data, and can permanently delete their account
 - **FR-041**: Users MUST be able to regenerate a single section and lock bullets or sections against regeneration.
 - **FR-042**: System MUST recalculate match score and ATS report after edits, and warn when a user edit adds a
   claim not present in the profile.
+- **FR-043**: Each ATS recommendation MUST be classified as `rewrite` (achievable purely by rephrasing/reordering
+  content already in the profile, for the summary or experience sections) or `needs_input` (needs a fact, metric,
+  skill or keyword the profile lacks). The user MUST be able to apply a `rewrite` recommendation in one action; it
+  runs through section regeneration with the same fabrication guardrails and fact checks, keeps locked content,
+  creates a new revision, re-scores, records the recommendation as applied, and can be undone by restoring the
+  previous revision. If the guardrails leave nothing changeable, nothing is saved and the user is told it could not
+  be applied without inventing facts. `needs_input` recommendations MUST NOT write anything: they hand the user to
+  the Profile assistant to supply the real facts. Several `rewrite` recommendations MAY be applied together as one
+  new revision.
 
 **Design**
 
@@ -264,7 +280,7 @@ their password, exports all their data, and can permanently delete their account
 - **FR-061**: ATS-safe templates MUST produce single-column documents whose extracted text preserves reading
   order of all sections, headings, dates, and contact fields.
 - **FR-062**: System MUST name exports `Firstname_Lastname_Company_Role.pdf` (sanitized; omit missing parts).
-- **FR-063**: System MUST honor the target page count or report what was omitted to fit.
+- **FR-063**: System MUST include ALL profile data (every experience with all its bullets, education, certification, project, item and skill) in a generated resume; the AI may rewrite bullets and order/group/label content but MUST NOT drop or condense entries. The target page count is soft: tighten layout first, then allow more pages and report that the target was exceeded.
 
 **Versions**
 

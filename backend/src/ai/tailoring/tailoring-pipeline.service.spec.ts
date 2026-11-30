@@ -322,13 +322,14 @@ describe('TailoringPipelineService', () => {
         (v) => v.rule === 'FOREIGN_SOURCE_REF',
       ),
     ).toBe(true);
-    // e2 was not planned: it is still listed (condensed) so the timeline has no invented gaps.
+    // e2 was not planned: it is still included in full (never condensed or dropped).
     const exp = result.content.sections.find((s) => s.kind === 'experience');
     if (exp?.kind !== 'experience') throw new Error('no experience');
     expect(exp.items.map((i) => [i.entryId, i.condensed])).toEqual([
       ['e1', false],
-      ['e2', true],
+      ['e2', false],
     ]);
+    expect(exp.items.find((i) => i.entryId === 'e2')!.bullets).toHaveLength(2);
     // Empty summary from the agent → the user's default summary is used.
     expect(result.content.summary).toMatchObject({
       text: 'Backend engineer building APIs in TypeScript and Go.',
@@ -425,6 +426,120 @@ describe('TailoringPipelineService', () => {
     agents.respondWith('fact_check', () => ({ supported: false, issues: [] }));
     const result = await run();
     expect(JSON.stringify(result.content)).not.toContain('Spearheaded');
+  });
+
+  describe('include-everything invariant (A018)', () => {
+    /** Profile with extra old roles, a project, a certification, an award and a skill the plan will not choose. */
+    function bigAggregate(): ProfileAggregate {
+      const a = aggregate();
+      const template = a.experiences[1]!;
+      const old = ['e3', 'e4', 'e5', 'e6'].map((id, i) => ({
+        ...template,
+        id,
+        company: `OldCo ${i}`,
+        startDate: `${2010 + i}-01-01`,
+        endDate: `${2011 + i}-01-01`,
+        position: 2 + i,
+        bullets: [
+          bullet(`${id}b1`, `Maintained legacy service ${i} for internal users`),
+          bullet(`${id}b2`, `Documented runbooks for team ${i}`),
+          bullet(`${id}b3`, `Triaged support tickets for product ${i}`),
+        ],
+      }));
+      a.experiences.push(...old);
+      a.projects = [
+        { id: 'pr1', profileId: 'p1', name: 'Garden Tracker', role: null, url: null, description: 'Tracks plants', bullets: [], skillsUsed: [], startDate: null, endDate: null, position: 0 },
+      ] as ProfileAggregate['projects'];
+      a.certifications = [
+        { id: 'c1', profileId: 'p1', name: 'CKA', issuer: 'CNCF', issueDate: '2022-01-01', expiryDate: null, credentialId: null, position: 0 },
+      ] as ProfileAggregate['certifications'];
+      a.items = [
+        { id: 'i1', profileId: 'p1', type: 'award', title: 'Hackathon Winner', subtitle: null, date: '2019-01-01', description: null, bullets: [], endDate: null, url: null, sectionTitle: null, position: 0 },
+      ] as ProfileAggregate['items'];
+      return a;
+    }
+
+    /** A selective, condensing plan that only picks the first skill: the worst case the pipeline must repair. */
+    const selectivePlan = () => ({
+      careerStage: 'senior' as const,
+      sectionOrder: ['summary', 'experience', 'skills'],
+      summary: { text: '', sourceIds: [] },
+      experiences: [
+        { entryId: 'e1', relevance: 1, maxBullets: 1, condense: false },
+        { entryId: 'e3', relevance: 0.1, maxBullets: 0, condense: true },
+      ],
+      skillGroups: [{ label: 'Technical', skillIds: ['k0'] }],
+      projects: [],
+      educationIds: [],
+      certificationIds: [],
+      itemIds: [],
+    });
+
+    it('includes every experience, bullet, skill, education, certification, project and item even when the plan selects', async () => {
+      agents.respondWith('section_builder', selectivePlan);
+      agents.respondWith('bullet_writer', (raw) => {
+        const input = JSON.parse(raw) as BulletWriterInput;
+        // The writer also tries to drop bullets.
+        return { bullets: input.role.bullets.slice(0, 1).map((b) => ({ text: b.text, sourceBulletIds: [b.id], keywordsUsed: [] })) };
+      });
+      const source = bigAggregate();
+      const result = await run({ aggregate: source, targetPages: 2 });
+      const { sections } = result.content;
+
+      const exp = sections.find((s) => s.kind === 'experience');
+      if (exp?.kind !== 'experience') throw new Error('no experience');
+      expect(exp.items.map((i) => i.entryId).sort()).toEqual(source.experiences.map((e) => e.id).sort());
+      for (const item of exp.items) {
+        expect(item.condensed).toBe(false);
+        const src = source.experiences.find((e) => e.id === item.entryId)!;
+        expect(item.bullets.length).toBeGreaterThanOrEqual(src.bullets.length);
+        // Every source bullet is represented; nothing invented.
+        expect(new Set(item.bullets.flatMap((b) => b.sourceBulletIds))).toEqual(new Set(src.bullets.map((b) => b.id)));
+      }
+
+      const skills = sections.find((s) => s.kind === 'skills');
+      if (skills?.kind !== 'skills') throw new Error('no skills');
+      expect(skills.groups.flatMap((g) => g.skills.map((k) => k.id)).sort()).toEqual(source.skills.map((k) => k.id).sort());
+      expect(skills.groups.at(-1)!.label).toBe('Additional Skills');
+
+      const projects = sections.find((s) => s.kind === 'projects');
+      expect(projects?.kind === 'projects' && projects.items.map((p) => p.entryId)).toEqual(['pr1']);
+      const lines = (key: string) => {
+        const section = sections.find((s) => s.key === key);
+        return section?.kind === 'lines' ? section.items.map((i) => i.entryId) : [];
+      };
+      expect(lines('education')).toEqual(['ed1']);
+      expect(lines('certifications')).toEqual(['c1']);
+      expect(lines('awards')).toEqual(['i1']);
+      expect(result.content.omitted).toEqual([]);
+    });
+
+    it('keeps bullet count when the writer merges bullets', async () => {
+      agents.respondWith('bullet_writer', (raw) => {
+        const input = JSON.parse(raw) as BulletWriterInput;
+        return { bullets: [{ text: input.role.bullets.map((b) => b.text).join('; '), sourceBulletIds: input.role.bullets.map((b) => b.id), keywordsUsed: [] }] };
+      });
+      const result = await run();
+      const exp = result.content.sections.find((s) => s.kind === 'experience');
+      if (exp?.kind !== 'experience') throw new Error('no experience');
+      expect(exp.items.map((i) => i.bullets.length)).toEqual([3, 2]);
+    });
+
+    it('treats the page target as soft: grows past targetPages and removes nothing', async () => {
+      const a = bigAggregate();
+      for (const e of a.experiences)
+        for (let i = 0; i < 12; i += 1)
+          e.bullets.push(bullet(`${e.id}x${i}`, `Delivered milestone ${i} for ${e.company} with a cross-functional squad across several quarters`));
+      const result = await run({ aggregate: a, targetPages: 1 });
+      expect(result.pageCount).toBeGreaterThan(1);
+      expect(result.content.omitted).toEqual([]);
+      const exp = result.content.sections.find((s) => s.kind === 'experience');
+      if (exp?.kind !== 'experience') throw new Error('no experience');
+      expect(exp.items.map((i) => i.bullets.length)).toEqual(
+        exp.items.map((i) => a.experiences.find((e) => e.id === i.entryId)!.bullets.length),
+      );
+      expect(result.atsReport.checks.find((c) => c.id === 'page_length')?.passed).toBe(false);
+    }, 60_000);
   });
 
   it('refuses an incomplete profile', async () => {

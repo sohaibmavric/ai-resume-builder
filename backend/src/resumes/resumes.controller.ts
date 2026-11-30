@@ -23,6 +23,8 @@ import { ApiException } from '../common/filters/api-exception.filter.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { APPLICATION_STATUSES } from './entities.js';
 import { CompareService, type RevisionComparison } from './compare.service.js';
+import { MAX_INSTRUCTION_CHARS } from '../ai/tailoring/tailoring-pipeline.service.js';
+import { resolveRecommendations } from './recommendations.js';
 import { RevisionService } from './revision.service.js';
 import {
   ResumesService,
@@ -38,6 +40,19 @@ const bulletActionSchema = z.strictObject({
   text: z.string().max(500).optional(),
 });
 
+const regenerateSchema = z
+  .strictObject({
+    /** Id of a recommendation on the current revision; its text becomes the instruction. */
+    recommendationId: z.string().min(1).max(64).optional(),
+    /** Free-text improvement to apply (rephrase/reorder only), max 400 chars. */
+    instruction: z.string().trim().min(1).max(400).optional(),
+  })
+  .optional();
+
+const applyRecommendationsSchema = z.strictObject({
+  recommendationIds: z.array(z.string().min(1).max(64)).min(1).max(12),
+});
+
 const sectionLockSchema = z.strictObject({ locked: z.boolean() });
 
 /** If-Match carries the revision number the client last saw. */
@@ -51,6 +66,20 @@ function revisionFromIfMatch(value: string | undefined): number | undefined {
 
 const REGENERABLE = new Set(['experience', 'summary']);
 
+/** Numbers several recommendations into one instruction without exceeding the writer's limit. */
+export function packInstructions(items: Array<{ id: string; text: string }>): { instruction: string; ids: string[] } {
+  if (items.length === 1) return { instruction: items[0]!.text.slice(0, MAX_INSTRUCTION_CHARS), ids: [items[0]!.id] };
+  const ids: string[] = [];
+  let instruction = '';
+  for (const [i, item] of items.entries()) {
+    const next = `${instruction ? `${instruction} ` : ''}${i + 1}) ${item.text}`;
+    if (next.length > MAX_INSTRUCTION_CHARS) continue;
+    instruction = next;
+    ids.push(item.id);
+  }
+  // Even the first one alone is too long once numbered: fall back to it unnumbered (its text is <= 400 chars).
+  return ids.length ? { instruction, ids } : { instruction: items[0]!.text.slice(0, MAX_INSTRUCTION_CHARS), ids: [items[0]!.id] };
+}
 /** Full design with ids checked against the catalog (FR-051 bounds come from the schema). */
 const designSchema = designSettingsSchema
   .refine((d) => !!findTemplate(d.templateId), { path: ['templateId'], message: 'Unknown template' })
@@ -244,8 +273,17 @@ export class ResumesController {
     @CurrentUser() user: AuthUser,
     @Param('id', { schema: idSchema }) id: string,
     @Param('sectionKey', { schema: sectionKeySchema }) sectionKey: string,
+    @Body({ schema: regenerateSchema }) body?: z.infer<typeof regenerateSchema>,
   ): Promise<{ jobId: string; subjectId: string }> {
     const { revision } = await this.revisions.current(user.id, id);
+    let instruction = body?.instruction;
+    if (body?.recommendationId) {
+      const rec = resolveRecommendations(revision.atsReport.recommendations).find((r) => r.id === body.recommendationId);
+      if (!rec) throw new ApiException(404, 'RECOMMENDATION_NOT_FOUND', 'That recommendation is no longer on this resume');
+      if (rec.kind !== 'rewrite' || rec.section !== sectionKey)
+        throw new ApiException(422, 'RECOMMENDATION_NOT_APPLICABLE', 'This recommendation needs new information from you');
+      instruction = rec.message;
+    }
     if (!REGENERABLE.has(sectionKey)) {
       throw new ApiException(
         422,
@@ -268,10 +306,64 @@ export class ResumesController {
       input: {
         resumeId: id,
         sectionKey,
+        ...(instruction ? { instruction } : {}),
+        ...(body?.recommendationId ? { recommendationId: body.recommendationId } : {}),
         expectedRevision: revision.revisionNumber,
       },
     });
     return { jobId: job.id, subjectId: id };
+  }
+
+  /**
+   * Applies several rewrite-kind recommendations as ONE new revision (summary first, then experience). Same job,
+   * guardrails and quota as section regeneration.
+   */
+  @Post(':id/recommendations/apply')
+  @HttpCode(202)
+  async applyRecommendations(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: applyRecommendationsSchema }) body: z.infer<typeof applyRecommendationsSchema>,
+  ): Promise<{ jobId: string; subjectId: string }> {
+    const { revision } = await this.revisions.current(user.id, id);
+    const done = new Set(revision.atsReport.appliedRecommendationIds ?? []);
+    const picked = body.recommendationIds.map((rid) => {
+      const rec = resolveRecommendations(revision.atsReport.recommendations).find((r) => r.id === rid);
+      if (!rec) throw new ApiException(404, 'RECOMMENDATION_NOT_FOUND', 'That recommendation is no longer on this resume');
+      if (rec.kind !== 'rewrite' || !REGENERABLE.has(rec.section ?? ''))
+        throw new ApiException(422, 'RECOMMENDATION_NOT_APPLICABLE', 'This recommendation needs new information from you');
+      return rec;
+    }).filter((r) => !done.has(r.id ?? ''));
+    if (!picked.length) throw new ApiException(422, 'RECOMMENDATION_NOT_APPLICABLE', 'Nothing left to apply');
+    // One step per section. Recommendations are numbered into one instruction that must fit the writer's limit;
+    // only the ones that fit are included (and so can be marked applied). The rest stay open for the next run.
+    const steps = ['summary', 'experience'].flatMap((section) => {
+      const recs = picked.filter((r) => r.section === section);
+      if (!recs.length) return [];
+      const locked = section === 'summary' ? revision.content.summary?.locked : revision.content.sections.find((s) => s.key === section)?.locked;
+      if (locked) throw new ApiException(409, 'SECTION_LOCKED', 'Unlock this section to regenerate it');
+      const fitted = packInstructions(recs.map((r) => ({ id: r.id!, text: r.message })));
+      return [{ sectionKey: section, instruction: fitted.instruction, recommendationId: fitted.ids.join(',') }];
+    });
+    const job = await this.jobs.enqueue(user.id, 'regenerate_section', {
+      subjectId: id,
+      input: { resumeId: id, steps, expectedRevision: revision.revisionNumber },
+    });
+    return { jobId: job.id, subjectId: id };
+  }
+
+  /** Restores an earlier revision as a new revision (undo). */
+  @Post(':id/revisions/:revisionId/restore')
+  async restore(
+    @CurrentUser() user: AuthUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('revisionId', { schema: idSchema }) revisionId: string,
+    @Headers('if-match') ifMatch?: string,
+  ): Promise<ResumeDetail> {
+    const expected = revisionFromIfMatch(ifMatch);
+    if (expected === undefined) throw new ApiException(428, 'PRECONDITION_REQUIRED', 'If-Match with the revision you are viewing is required');
+    await this.revisions.restore(user.id, id, revisionId, expected);
+    return this.resumes.get(user.id, id);
   }
 
   /** Live preview (FR-052): the exact HTML the PDF is printed from, for unsaved design/content. */

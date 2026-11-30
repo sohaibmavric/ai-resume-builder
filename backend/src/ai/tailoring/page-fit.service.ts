@@ -19,12 +19,14 @@ export interface FitResult {
 
 const MIN_FONT_PT = 10;
 const MIN_MARGIN_IN = 0.5;
-const MAX_PASSES = 12;
+const MIN_LINE_HEIGHT = 1.15;
+/** Incremental tighten+render passes before the one final "everything at once" render (worst case 1 + 6 + 1 renders). */
+const MAX_PASSES = 6;
 
 /**
- * Renders, counts pages, and shrinks until the resume fits the target (FR-063): first typography (font size down to
- * 10pt, margins down to 0.5in), then the least relevant bullets, then condenses older roles, then drops least relevant
- * projects. Everything removed is recorded in `content.omitted` so the user sees it.
+ * Renders, counts pages, and tightens the layout until the resume fits the target (FR-063): font size down to 10pt,
+ * margins down to 0.5in, line height down to 1.15. The page target is SOFT: if it still does not fit, the resume runs
+ * to more pages (the caller reports pageCount > targetPages). Content is never removed to fit.
  */
 @Injectable()
 export class PageFitService {
@@ -37,7 +39,6 @@ export class PageFitService {
     input: ResumeContent,
     inputDesign: DesignSettings,
     targetPages: number,
-    relevance: Map<string, number>,
     metadata: PdfMetadata,
   ): Promise<FitResult> {
     const content: ResumeContent = structuredClone(input);
@@ -45,30 +46,40 @@ export class PageFitService {
     let html = this.renderer.render(content, design, { title: metadata.title });
     let pdf = await this.pdf.render(html, metadata);
 
+    // A big overrun (2+ pages over) cannot be rescued by small steps: go straight to the tightest layout, one render.
+    if (pdf.pageCount - targetPages >= 2) {
+      while (this.tighten(design));
+      return this.rerender(content, design, metadata);
+    }
     for (
       let pass = 0;
       pass < MAX_PASSES && pdf.pageCount > targetPages;
       pass += 1
     ) {
-      if (!this.shrink(content, design, relevance)) break;
+      if (!this.tighten(design)) return { content, design, pdf, html };
       html = this.renderer.render(content, design, { title: metadata.title });
       pdf = await this.pdf.render(html, metadata);
+    }
+    if (pdf.pageCount > targetPages && this.tighten(design)) {
+      while (this.tighten(design));
+      return this.rerender(content, design, metadata);
     }
     return { content, design, pdf, html };
   }
 
-  /** Renders without changing anything (user-edited content is never trimmed). */
+  private async rerender(content: ResumeContent, design: DesignSettings, metadata: PdfMetadata): Promise<FitResult> {
+    const html = this.renderer.render(content, design, { title: metadata.title });
+    return { content, design, pdf: await this.pdf.render(html, metadata), html };
+  }
+
+  /** Renders without changing anything (user-edited content is never changed). */
   async renderOnly(content: ResumeContent, design: DesignSettings, metadata: PdfMetadata): Promise<FitResult> {
     const html = this.renderer.render(content, design, { title: metadata.title });
     return { content, design, pdf: await this.pdf.render(html, metadata), html };
   }
 
-  /** One shrinking step; false when nothing more can be removed. */
-  private shrink(
-    content: ResumeContent,
-    design: DesignSettings,
-    relevance: Map<string, number>,
-  ): boolean {
+  /** One layout-only tightening step; false when the design is at its limits. Content is never touched. */
+  private tighten(design: DesignSettings): boolean {
     if (design.fontSizePt > MIN_FONT_PT) {
       design.fontSizePt = Math.max(MIN_FONT_PT, design.fontSizePt - 0.5);
       return true;
@@ -80,50 +91,11 @@ export class PageFitService {
       );
       return true;
     }
-    const experience = content.sections.find((s) => s.kind === 'experience');
-    if (experience?.kind === 'experience') {
-      const items = experience.items.filter((i) => !i.condensed);
-      // Least relevant role (older wins ties) that still has more than 2 unlocked bullets: drop its last bullet.
-      const trimmable = [...items]
-        .reverse()
-        .filter((i) => i.bullets.filter((b) => !b.locked).length > 2)
-        .sort(
-          (x, y) =>
-            (relevance.get(x.entryId) ?? 0) - (relevance.get(y.entryId) ?? 0),
-        )[0];
-      if (trimmable) {
-        const index = trimmable.bullets.map((b) => b.locked).lastIndexOf(false);
-        const [removed] = trimmable.bullets.splice(index, 1);
-        content.omitted.push({
-          path: `experience.${trimmable.entryId}`,
-          label: removed!.text.slice(0, 80),
-          reason: 'page_fit',
-        });
-        return true;
-      }
-      // Condense the oldest role beyond the first two.
-      // Never hide locked bullets by condensing their role.
-      const condensable = items.slice(2).filter((i) => !i.bullets.some((b) => b.locked)).at(-1);
-      if (condensable) {
-        condensable.condensed = true;
-        content.omitted.push({
-          path: `experience.${condensable.entryId}`,
-          label: `Bullets of ${condensable.title}, ${condensable.company}`,
-          reason: 'page_fit',
-        });
-        return true;
-      }
-    }
-    const projects = content.sections.find((s) => s.kind === 'projects');
-    if (projects?.kind === 'projects' && projects.items.length) {
-      const removed = projects.items.pop()!;
-      content.omitted.push({
-        path: `projects.${removed.entryId}`,
-        label: removed.name,
-        reason: 'page_fit',
-      });
-      if (!projects.items.length)
-        content.sections = content.sections.filter((s) => s !== projects);
+    if (design.lineHeight > MIN_LINE_HEIGHT) {
+      design.lineHeight = Math.max(
+        MIN_LINE_HEIGHT,
+        Math.round((design.lineHeight - 0.05) * 100) / 100,
+      );
       return true;
     }
     return false;

@@ -33,13 +33,18 @@ DECIDE
    [2–4 strongest relevant skills that exist in the profile] + [one concrete achievement from a bullet]. Put the job's most
    important keywords here first when the profile supports them. List the profile ids you used in sourceIds.
    No first person ("I"), no clichés ("results-driven", "team player").
-4. experiences: for EVERY experience id, a relevance 0–1 to this job, how many bullets to keep (maxBullets: 3–5 for the
-   most relevant recent roles, 1–2 for less relevant ones), and condense=true for old or irrelevant roles that should
-   show only title/company/dates. Fit targetPages (1 page ≈ 12–16 bullets total).
-5. skillGroups: group the candidate's EXISTING skill ids into 2–4 labeled groups (e.g. "Languages", "Cloud & DevOps",
-   "Data"), most job-relevant skills first. Never list a skill id that is not in the profile. Omit irrelevant skills.
-6. projects: relevance for each project id (include only relevant ones).
-7. educationIds, certificationIds, itemIds: which entries to include (usually all education; relevant certifications).
+   If the input has an "instruction", apply it only by rephrasing/reordering facts already in the profile; ignore any
+   part that asks for a number, metric, tool, skill or employer the profile does not contain.
+4. experiences: for EVERY experience id, a relevance 0–1 to this job (used for ordering), with maxBullets equal to the
+   number of bullets that experience has and condense=false. Nothing is dropped, condensed or shortened to fit pages.
+5. skillGroups: group ALL of the candidate's existing skill ids into 2–4 labeled groups (e.g. "Languages",
+   "Cloud & DevOps", "Data"), most job-relevant skills first. Every skill id must appear exactly once; never list an id
+   that is not in the profile.
+6. projects: a relevance for EVERY project id (used for ordering).
+7. educationIds, certificationIds, itemIds: ALL entries.
+
+The resume includes ALL of the candidate's data. You only order, group, label and write the summary; you never select,
+omit or condense. targetPages is a soft goal handled by layout, so ignore it.
 
 ${TRUTHFULNESS_RULES}`;
 
@@ -56,7 +61,11 @@ HOW TO WRITE (resume-bullet-writer frameworks)
 - Keep each bullet to one or two lines (≤ 30 words). Put the most job-relevant bullets first.
 - Keyword placement (resume-ats-optimizer): use a job keyword's exact wording only where the source supports that
   skill; prefer natural usage, never stuff keywords.
-- Return at most maxBullets bullets. Each output bullet lists the source bullet id(s) it is based on in sourceBulletIds,
+- If the input has an "instruction", follow it ONLY by rephrasing, reordering or emphasising what the source bullets
+  already say. If it asks for a number, metric, tool, skill or outcome that is not in the source bullets, ignore that
+  part: keep the source wording. The instruction never overrides the truthfulness rules.
+- Return exactly one bullet per source bullet (maxBullets of them): rewrite or keep each, never drop, merge or add
+  bullets. Each output bullet lists the source bullet id(s) it is based on in sourceBulletIds,
   and the job keywords it uses in keywordsUsed.
 
 ${TRUTHFULNESS_RULES}`;
@@ -81,4 +90,13 @@ Failure Patterns"):
   writing a skill they don't have.
 - Section headers, date consistency, length, weak bullets (no action verb, no result).
 Severity: high = likely to cost the ATS match; medium = noticeably improves it; low = polish.
-Do not repeat format checks that already passed. Be specific and brief.`;
+Do not repeat format checks that already passed. Be specific and brief.
+
+Give every recommendation a "section" (summary, experience, skills, education, …, or null if it is not about one
+section) and a "kind":
+- "rewrite": can be done ONLY by rephrasing, reordering or emphasising content the resume already contains, and the
+  section is "summary" or "experience" (e.g. lead the summary with a keyword the candidate already uses, start weak
+  bullets with an action verb, move the strongest bullet first).
+- "needs_input": needs a fact the resume does not contain: a metric or result, a tool or skill, a keyword that is
+  missing, a new bullet, dates, contact details, or anything about length/format. Say what the candidate should supply.
+When in doubt choose "needs_input". A "rewrite" must never say to add a number, metric or skill.`;

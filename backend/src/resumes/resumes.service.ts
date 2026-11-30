@@ -1,3 +1,4 @@
+import { resolveRecommendations } from './recommendations.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, type Repository } from 'typeorm';
@@ -33,6 +34,8 @@ export interface ResumeSummary {
   templateId: string | null;
   scoreBefore: number | null;
   scoreAfter: number | null;
+  /** Profile version the current revision was built from; compare with the live profile to spot stale resumes. */
+  profileVersion: number | null;
   revisionCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -175,6 +178,7 @@ export class ResumesService {
         `rev.design->>'templateId' AS "templateId"`,
         'rev.score_before AS "scoreBefore"',
         'rev.score_after AS "scoreAfter"',
+        'rev.profile_version AS "profileVersion"',
       ])
       .where('r.user_id = :userId', { userId })
       .orderBy('r.updated_at', 'DESC')
@@ -206,6 +210,7 @@ export class ResumesService {
       templateId: (row.templateId as string) ?? null,
       scoreBefore: row.scoreBefore === null ? null : Number(row.scoreBefore),
       scoreAfter: row.scoreAfter === null ? null : Number(row.scoreAfter),
+      profileVersion: row.profileVersion === null ? null : Number(row.profileVersion),
       revisionCount: Number(row.revisionCount),
       createdAt: row.createdAt as Date,
       updatedAt: row.updatedAt as Date,
@@ -315,10 +320,16 @@ export class ResumesService {
       templateId: revision?.design.templateId ?? null,
       scoreBefore: revision?.scoreBefore ?? null,
       scoreAfter: revision?.scoreAfter ?? null,
+      profileVersion: revision?.profileVersion ?? null,
       revisionCount: resume.revisionCount,
       createdAt: resume.createdAt,
       updatedAt: resume.updatedAt,
-      revision: revision ? (rev as RevisionView) : null,
+      revision: revision
+        ? ({
+            ...rev,
+            atsReport: { ...revision.atsReport, recommendations: resolveRecommendations(revision.atsReport.recommendations) },
+          } as RevisionView)
+        : null,
     };
   }
 }

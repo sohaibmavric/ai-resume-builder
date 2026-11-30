@@ -8,7 +8,7 @@ import { profileCorpus } from '../../matching/profile-text.js';
 import type { ProfileAggregate } from '../../profile/profile.view.js';
 import { findTemplate } from '../../rendering/catalog.js';
 import { resolveDesign } from '../../rendering/template-renderer.js';
-import type { AtsReport, GuardrailReport } from '../../resumes/entities.js';
+import type { AtsRecommendation, AtsReport, GuardrailReport } from '../../resumes/entities.js';
 import { loadPdfText } from '../../uploads/text-extractor.js';
 import {
   atsOptimizerAgent,
@@ -42,8 +42,10 @@ import {
   contentText,
   type WrittenBullet,
 } from './content-assembler.js';
+import { recommendationId, recommendationKind } from '../../resumes/recommendations.js';
 import { overallAtsScore, runFormatChecks } from './format-checks.js';
 import { PageFitService } from './page-fit.service.js';
+import { completeBullets, completePlan } from './plan-completion.js';
 
 export interface TailorInput {
   aggregate: ProfileAggregate;
@@ -75,7 +77,6 @@ export interface EvaluateInput {
   targetPages: number;
   /** true: shrink to the target page count; false: render as-is (user edits are never trimmed). */
   fit: boolean;
-  relevance?: Map<string, number>;
 }
 
 export interface EvaluateResult {
@@ -92,6 +93,8 @@ export interface RegenerateInput {
   content: ResumeContent;
   sectionKey: string;
   targetPages: 1 | 2;
+  /** A user-approved recommendation to apply. Rephrase/reorder only; every guardrail still runs and wins. */
+  instruction?: string;
 }
 
 export interface TailorContext {
@@ -101,6 +104,7 @@ export interface TailorContext {
 
 const BULLET_CONCURRENCY = 4;
 const MAX_JOB_KEYWORDS = 25;
+export const MAX_INSTRUCTION_CHARS = 400;
 
 /** Total years covered by experience ranges (overlaps counted once): caps "N years" claims. */
 export function yearsOfExperience(
@@ -224,7 +228,7 @@ export class TailoringPipelineService {
       .map((k) => k.term);
     const vocabulary = profileVocabulary(a);
     const toWrite = plan.experiences.filter(
-      (e) => !e.condense && e.maxBullets > 0,
+      (e) => e.maxBullets > 0,
     );
     const written = await mapLimit(
       toWrite,
@@ -264,7 +268,6 @@ export class TailoringPipelineService {
       design,
       targetPages: input.targetPages,
       fit: true,
-      relevance: new Map(plan.experiences.map((e) => [e.entryId, e.relevance])),
     });
 
     await ctx.setProgress('ats_review');
@@ -297,7 +300,7 @@ export class TailoringPipelineService {
       keywords: this.matcher.score(analysis, contentCorpus(params.content)).matched.map((m) => m.term),
     };
     const fitted = params.fit
-      ? await this.pageFit.fit(params.content, params.design, params.targetPages, params.relevance ?? new Map(), metadata)
+      ? await this.pageFit.fit(params.content, params.design, params.targetPages, metadata)
       : await this.pageFit.renderOnly(params.content, params.design, metadata);
     const keywordReport = this.matcher.score(analysis, contentCorpus(fitted.content));
     const pdfText = await loadPdfText(new Uint8Array(fitted.pdf.buffer));
@@ -315,12 +318,16 @@ export class TailoringPipelineService {
    * Re-runs the AI for one section of an existing resume (FR-041). Locked bullets/sections are never changed; new
    * text goes through the same guardrail and fact check as a full generation.
    */
-  async regenerateSection(params: RegenerateInput, ctx: TailorContext): Promise<{ content: ResumeContent; guardrailReport: GuardrailReport }> {
+  async regenerateSection(
+    params: RegenerateInput,
+    ctx: TailorContext,
+  ): Promise<{ content: ResumeContent; guardrailReport: GuardrailReport; /** Roles left unchanged because a rewrite would have needed facts the profile lacks. */ skippedRoles: number }> {
     const { aggregate: a, analysis } = params;
     const content: ResumeContent = structuredClone(params.content);
     const report: GuardrailReport = { violations: [] };
     const vocabulary = profileVocabulary(a);
     const jobKeywords = buildJobDigest(analysis).keywords.slice(0, MAX_JOB_KEYWORDS).map((k) => k.term);
+    const instruction = params.instruction?.trim().slice(0, MAX_INSTRUCTION_CHARS) || undefined;
 
     if (params.sectionKey === 'summary') {
       if (content.summary?.locked) throw new JobError('SECTION_LOCKED');
@@ -332,24 +339,29 @@ export class TailoringPipelineService {
           job: buildJobDigest(analysis),
           targetPages: params.targetPages,
           preferredSummaryId: null,
+          ...(instruction ? { instruction } : {}),
         } satisfies SectionBuilderInput),
         { signal: ctx.signal },
       );
       const summary = await this.checkedSummary(plan, a, vocabulary, report, null, ctx);
-      content.summary = summary && summary.text ? { ...summary, locked: false } : content.summary;
-      return { content, guardrailReport: report };
+      // Applying a recommendation never swaps in the profile default when the AI text was rejected: keep what is there.
+      const rejected = !!instruction && report.violations.length > 0;
+      content.summary = !rejected && summary && summary.text ? { ...summary, locked: false } : content.summary;
+      return { content, guardrailReport: report, skippedRoles: 0 };
     }
 
     const section = content.sections.find((s) => s.key === params.sectionKey);
     if (!section || section.kind !== 'experience') throw new JobError('SECTION_NOT_REGENERABLE');
     if (section.locked) throw new JobError('SECTION_LOCKED');
     await ctx.setProgress('writing_bullets');
+    let skippedRoles = 0;
     for (const item of section.items) {
       if (item.condensed) continue;
       const locked = item.bullets.filter((b) => b.locked);
       const unlockedCount = item.bullets.length - locked.length;
       if (unlockedCount === 0) continue;
       const usedByLocked = new Set(locked.flatMap((b) => b.sourceBulletIds));
+      const violationsBefore = report.violations.length;
       const written = await this.writeBullets(
         a,
         { entryId: item.entryId, relevance: 1, maxBullets: unlockedCount, condense: false },
@@ -358,7 +370,13 @@ export class TailoringPipelineService {
         report,
         ctx,
         (bulletId) => !usedByLocked.has(bulletId),
+        instruction,
       );
+      // A recommendation is only applied to a role when every rewrite for it passed the guardrails.
+      if (instruction && report.violations.length > violationsBefore) {
+        skippedRoles += 1;
+        continue;
+      }
       const fresh = written.map((b, i) => ({
         id: `${item.entryId}:r${Date.now().toString(36)}${i}`,
         text: b.text,
@@ -372,10 +390,10 @@ export class TailoringPipelineService {
       let next = 0;
       item.bullets = item.bullets.map((b) => (b.locked ? b : fresh[next++])).filter((b): b is NonNullable<typeof b> => !!b);
     }
-    return { content, guardrailReport: report };
+    return { content, guardrailReport: report, skippedRoles };
   }
 
-  /** Drops ids that are not in the profile; every experience gets a plan entry. */
+  /** Drops ids that are not in the profile, then completes the plan so every profile entry is included. */
   private validatePlan(
     plan: SectionPlan,
     a: ProfileAggregate,
@@ -412,38 +430,22 @@ export class TailoringPipelineService {
       (e) => e.entryId,
       ids.experiences,
     );
-    const planned = new Set(experiences.map((e) => e.entryId));
-    for (const e of a.experiences) {
-      if (!planned.has(e.id))
-        experiences.push({
-          entryId: e.id,
-          relevance: 0,
-          maxBullets: 0,
-          condense: true,
-        });
-    }
-    return {
-      ...plan,
-      experiences,
-      skillGroups: plan.skillGroups.map((g) => ({
-        ...g,
-        skillIds: keep('skills', g.skillIds, (id) => id, ids.skills),
-      })),
-      projects: keep('projects', plan.projects, (p) => p.entryId, ids.projects),
-      educationIds: keep(
-        'educations',
-        plan.educationIds,
-        (id) => id,
-        ids.educations,
-      ),
-      certificationIds: keep(
-        'certifications',
-        plan.certificationIds,
-        (id) => id,
-        ids.certifications,
-      ),
-      itemIds: keep('items', plan.itemIds, (id) => id, ids.items),
-    };
+    // Include-everything invariant: the AI plan only orders/groups; anything it omitted is added back (plan-completion).
+    return completePlan(
+      {
+        ...plan,
+        experiences,
+        skillGroups: plan.skillGroups.map((g) => ({
+          ...g,
+          skillIds: keep('skills', g.skillIds, (id) => id, ids.skills),
+        })),
+        projects: keep('projects', plan.projects, (p) => p.entryId, ids.projects),
+        educationIds: keep('educations', plan.educationIds, (id) => id, ids.educations),
+        certificationIds: keep('certifications', plan.certificationIds, (id) => id, ids.certifications),
+        itemIds: keep('items', plan.itemIds, (id) => id, ids.items),
+      },
+      a,
+    );
   }
 
   private async writeBullets(
@@ -454,6 +456,7 @@ export class TailoringPipelineService {
     report: GuardrailReport,
     ctx: TailorContext,
     useSource: (bulletId: string) => boolean = () => true,
+    instruction?: string,
   ): Promise<WrittenBullet[]> {
     const fullEntry = a.experiences.find((e) => e.id === planned.entryId);
     if (!fullEntry) return [];
@@ -492,6 +495,7 @@ export class TailoringPipelineService {
           jobKeywords,
           maxBullets: planned.maxBullets,
           lockedBulletIds: [],
+          ...(instruction ? { instruction } : {}),
         } satisfies BulletWriterInput),
         { signal: ctx.signal },
       );
@@ -632,9 +636,11 @@ export class TailoringPipelineService {
     }
     // Two rewrites reverted to the same source would duplicate a bullet.
     const seen = new Set<string>();
-    return checked.filter((b) =>
+    const unique = checked.filter((b) =>
       seen.has(b.text) ? false : (seen.add(b.text), true),
     );
+    // Never fewer bullets than the profile entry has (rewritten or original).
+    return completeBullets(unique, entry.bullets);
   }
 
   /** Skill-group labels are AI free text printed in the PDF: they get the same checks; failures become "Skills". */
@@ -816,10 +822,20 @@ export class TailoringPipelineService {
         } satisfies AtsReviewInput),
         { signal: ctx.signal },
       );
-      return result.recommendations;
+      return result.recommendations.map((r) => normalizeRecommendation(r));
     } catch (error) {
       if (ctx.signal.aborted) throw error;
       return [];
     }
   }
+}
+
+/** Adds the id and enforces the kind contract server-side (see recommendations.ts). */
+export function normalizeRecommendation(r: {
+  severity: 'high' | 'medium' | 'low';
+  message: string;
+  section: string | null;
+  kind: 'rewrite' | 'needs_input';
+}): AtsRecommendation {
+  return { id: recommendationId(r), severity: r.severity, message: r.message, section: r.section, kind: recommendationKind(r) };
 }

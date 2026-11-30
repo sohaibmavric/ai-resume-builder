@@ -24,7 +24,7 @@ export const sectionPlanSchema = z.object({
       z.object({
         entryId: z.string(),
         relevance: z.number().min(0).max(1),
-        maxBullets: z.number().int().min(0).max(8),
+        maxBullets: z.number().int().min(0).max(30),
         condense: z.boolean(),
       }),
     )
@@ -33,7 +33,7 @@ export const sectionPlanSchema = z.object({
     .array(
       z.object({
         label: z.string().max(40),
-        skillIds: z.array(z.string()).max(60),
+        skillIds: z.array(z.string()).max(300),
       }),
     )
     .max(8),
@@ -57,7 +57,7 @@ export const bulletRewriteSchema = z.object({
         keywordsUsed: z.array(z.string()).max(10),
       }),
     )
-    .max(8),
+    .max(30),
 });
 export type BulletRewrite = z.infer<typeof bulletRewriteSchema>;
 
@@ -82,6 +82,8 @@ export const atsRecommendationsSchema = z.object({
         severity: z.enum(['high', 'medium', 'low']),
         message: z.string().max(400),
         section: z.string().max(60).nullable(),
+        /** rewrite = doable purely by rephrasing/reordering what the profile already says; needs_input = needs new facts. */
+        kind: z.enum(['rewrite', 'needs_input']),
       }),
     )
     .max(12),
