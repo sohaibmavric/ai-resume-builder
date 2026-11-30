@@ -176,6 +176,8 @@ const NUMBER_WORDS = new Set([
 const LABEL_WORDS = new Set([
   'skills',
   'skill',
+  'additional',
+  'other',
   'technical',
   'technologies',
   'technology',
@@ -258,15 +260,41 @@ interface Quantity {
 }
 
 const WORD_VALUES: Record<string, number> = {
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
-  thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, a: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+  a: 1,
 };
 
 const YEAR_UNITS = new Set(['y', 'yr', 'yrs', 'year', 'years']);
 
 /** Spelled-out amount with a magnitude: "one million", "two hundred" (global: use with replace/matchAll copies). */
-const SPELLED_AMOUNT = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a)\s+(hundred|thousand|million|billion)\b/giu;
+const SPELLED_AMOUNT =
+  /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a)\s+(hundred|thousand|million|billion)\b/giu;
 
 /**
  * Every quantity in a text: "$18K", "2 million", "two million", "40%", "3x", "10th", "500ms", "50GB", "12-year".
@@ -274,16 +302,22 @@ const SPELLED_AMOUNT = /\b(one|two|three|four|five|six|seven|eight|nine|ten|elev
  */
 export function quantities(text: string): Quantity[] {
   const out: Quantity[] = [];
-  const digits = /\$?(\d[\d,]*(?:\.\d+)?)([\p{L}%]*)(?:\s+(thousand|million|billion|bn|mn)\b)?(\+?\s*-?\s*(?:years?|yrs?)\b)?/giu;
+  const digits =
+    /\$?(\d[\d,]*(?:\.\d+)?)([\p{L}%]*)(?:\s+(thousand|million|billion|bn|mn)\b)?(\+?\s*-?\s*(?:years?|yrs?)\b)?/giu;
   for (const m of text.matchAll(digits)) {
     const core = m[1]!.replace(/,/g, '');
+    // A percentage is its own kind of quantity: "30%" must not be "supported" by "30s" or "30 services".
+    const isPercent = (m[2] ?? '').includes('%');
     const glued = (m[2] ?? '').toLowerCase().replace('%', '');
     const spaced = (m[3] ?? '').toLowerCase();
     const multiplier = MAGNITUDE[spaced] ?? MAGNITUDE[glued];
     const isYears = !!m[4] || YEAR_UNITS.has(glued);
     const value = Number(core) * (multiplier ?? 1);
     out.push({
-      key: glued === 'x' ? `${core}x` : String(Number.isFinite(value) ? value : core),
+      key:
+        glued === 'x'
+          ? `${core}x`
+          : `${Number.isFinite(value) ? value : core}${isPercent ? '%' : ''}`,
       core,
       hasMagnitude: multiplier !== undefined,
       isYears,
@@ -294,8 +328,18 @@ export function quantities(text: string): Quantity[] {
   const words = new RegExp(SPELLED_AMOUNT.source, 'giu');
   for (const m of text.matchAll(words)) {
     const base = WORD_VALUES[m[1]!.toLowerCase()]!;
-    const value = base * (m[2]!.toLowerCase() === 'hundred' ? 100 : MAGNITUDE[m[2]!.toLowerCase()]!);
-    out.push({ key: String(value), core: String(value), hasMagnitude: true, isYears: false, raw: m[0] });
+    const value =
+      base *
+      (m[2]!.toLowerCase() === 'hundred'
+        ? 100
+        : MAGNITUDE[m[2]!.toLowerCase()]!);
+    out.push({
+      key: String(value),
+      core: String(value),
+      hasMagnitude: true,
+      isYears: false,
+      raw: m[0],
+    });
   }
   return out;
 }
@@ -409,7 +453,13 @@ export class FabricationGuardrail {
     return [
       ...this.numbers(text, profileCorpus, null),
       // Category words ("DevOps", "Machine Learning") are labels here, not claimed skills.
-      ...this.skills(text, profileCorpus).filter((v) => !/"(.+)"/.exec(v.detail)?.[1]?.split(' ').every((w) => LABEL_WORDS.has(w))),
+      ...this.skills(text, profileCorpus).filter(
+        (v) =>
+          !/"(.+)"/
+            .exec(v.detail)?.[1]
+            ?.split(' ')
+            .every((w) => LABEL_WORDS.has(w)),
+      ),
       ...unknownWords.map((w) => ({
         rule: 'UNKNOWN_PROPER_NOUN' as const,
         detail: `"${w}" in a section label is not in your profile`,
@@ -442,7 +492,11 @@ export class FabricationGuardrail {
       }
       if (
         allowedKeys.has(q.key) ||
-        (!q.hasMagnitude && !q.key.endsWith('x') && allowedCores.has(q.core))
+        (!q.hasMagnitude &&
+          !q.key.endsWith('x') &&
+          // A percentage must appear as a percentage in the source ("30%" is not vouched for by "30s").
+          !q.key.endsWith('%') &&
+          allowedCores.has(q.core))
       )
         continue;
       violations.push({

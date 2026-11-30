@@ -134,6 +134,22 @@ describe('FabricationGuardrail — review findings (number forms)', () => {
     expect(check(text)).toContain('NUMBER_NOT_IN_SOURCE');
   });
 
+  it('does not let a non-percent source number vouch for a percentage', () => {
+    const sources: EntrySources = {
+      ...acme,
+      bullets: [
+        ...acme.bullets,
+        'Cut reporting query time from 30s to 2s',
+      ],
+    };
+    expect(
+      check('Cut reporting query time from 30s to 2s (30%)', sources),
+    ).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(
+      check('Cut reporting query time from 30s to 2s', sources),
+    ).not.toContain('NUMBER_NOT_IN_SOURCE');
+  });
+
   it('does not let date parts whitelist numbers', () => {
     expect(
       check('Improved retention 15% with Redis caching', withDates),
@@ -215,9 +231,14 @@ describe('FabricationGuardrail.checkSummary', () => {
   });
 
   it('caps hyphenated and abbreviated year claims too', () => {
-    const rules = (t: string) => guard.checkSummary(t, corpus, profileVocabulary, 8.7).map((v) => v.rule);
-    expect(rules('Backend engineer with a 12-year track record in TypeScript')).toContain('NUMBER_NOT_IN_SOURCE');
-    expect(rules('Backend engineer, 12 yrs of TypeScript')).toContain('NUMBER_NOT_IN_SOURCE');
+    const rules = (t: string) =>
+      guard.checkSummary(t, corpus, profileVocabulary, 8.7).map((v) => v.rule);
+    expect(
+      rules('Backend engineer with a 12-year track record in TypeScript'),
+    ).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(rules('Backend engineer, 12 yrs of TypeScript')).toContain(
+      'NUMBER_NOT_IN_SOURCE',
+    );
     expect(rules('Backend engineer with 8+ years of TypeScript')).toEqual([]);
   });
 });
@@ -226,20 +247,40 @@ describe('FabricationGuardrail.checkLabel', () => {
   const guard = new FabricationGuardrail();
   const corpus = ['TypeScript', 'Kubernetes', 'Redis'];
   it('accepts generic labels and profile terms', () => {
-    expect(guard.checkLabel('Cloud & DevOps', corpus, profileVocabulary)).toEqual([]);
-    expect(guard.checkLabel('Strengths', corpus, profileVocabulary)).toEqual([]);
-    expect(guard.checkLabel('Kubernetes Ecosystem', corpus, profileVocabulary).length).toBe(1);
+    expect(
+      guard.checkLabel('Cloud & DevOps', corpus, profileVocabulary),
+    ).toEqual([]);
+    expect(guard.checkLabel('Strengths', corpus, profileVocabulary)).toEqual(
+      [],
+    );
+    expect(
+      guard.checkLabel('Kubernetes Ecosystem', corpus, profileVocabulary)
+        .length,
+    ).toBe(1);
   });
   it('rejects labels that smuggle in claims', () => {
-    expect(guard.checkLabel('Kafka & Spark', corpus, profileVocabulary).map((v) => v.rule)).toContain('SKILL_NOT_IN_SOURCE');
-    expect(guard.checkLabel('Google Expertise', corpus, profileVocabulary).length).toBeGreaterThan(0);
-    expect(guard.checkLabel('10 years of Leadership', corpus, profileVocabulary).map((v) => v.rule)).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(
+      guard
+        .checkLabel('Kafka & Spark', corpus, profileVocabulary)
+        .map((v) => v.rule),
+    ).toContain('SKILL_NOT_IN_SOURCE');
+    expect(
+      guard.checkLabel('Google Expertise', corpus, profileVocabulary).length,
+    ).toBeGreaterThan(0);
+    expect(
+      guard
+        .checkLabel('10 years of Leadership', corpus, profileVocabulary)
+        .map((v) => v.rule),
+    ).toContain('NUMBER_NOT_IN_SOURCE');
   });
 });
 
 describe('FabricationGuardrail — re-review findings', () => {
   const guard = new FabricationGuardrail();
-  const check = (text: string, bullets = acme.bullets) => guard.checkBullet(text, { ...acme, bullets }, profileVocabulary).map((v) => v.rule);
+  const check = (text: string, bullets = acme.bullets) =>
+    guard
+      .checkBullet(text, { ...acme, bullets }, profileVocabulary)
+      .map((v) => v.rule);
 
   it.each([
     ['ms', 'Cut API p95 latency to 500ms with Redis caching'],
@@ -250,15 +291,31 @@ describe('FabricationGuardrail — re-review findings', () => {
   });
 
   it('accepts glued units that the source uses', () => {
-    expect(check('Cut p95 latency to 120ms using Redis caching', ['Cut p95 latency to 120 ms with Redis caching'])).toEqual([]);
+    expect(
+      check('Cut p95 latency to 120ms using Redis caching', [
+        'Cut p95 latency to 120 ms with Redis caching',
+      ]),
+    ).toEqual([]);
   });
 
   it('compares spelled-out magnitudes by value', () => {
-    expect(check('Served one million users with Redis caching', ['Served 2 million users with Redis caching'])).toContain('NUMBER_NOT_IN_SOURCE');
-    expect(check('Served two million users with Redis caching', ['Served 2 million users with Redis caching'])).toEqual([]);
+    expect(
+      check('Served one million users with Redis caching', [
+        'Served 2 million users with Redis caching',
+      ]),
+    ).toContain('NUMBER_NOT_IN_SOURCE');
+    expect(
+      check('Served two million users with Redis caching', [
+        'Served 2 million users with Redis caching',
+      ]),
+    ).toEqual([]);
   });
 
   it('does not treat "score" as a quantity', () => {
-    expect(check('Improved the Redis cache hit score, cutting API p95 latency by 40%')).toEqual([]);
+    expect(
+      check(
+        'Improved the Redis cache hit score, cutting API p95 latency by 40%',
+      ),
+    ).toEqual([]);
   });
 });
