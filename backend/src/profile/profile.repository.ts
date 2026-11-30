@@ -48,26 +48,38 @@ export class ProfileRepository {
   ): Promise<ProfileAggregate> {
     const profile = await this.getOrCreate(userId, manager);
     const where = { profileId: profile.id };
-    const [
-      summaries,
-      experiences,
-      educations,
-      skills,
-      certifications,
-      projects,
-      items,
-    ] = await Promise.all([
-      manager.find(ProfileSummary, { where, order: byPosition }),
-      manager.find(Experience, {
-        where,
-        order: { position: 'ASC', startDate: 'DESC' },
-      }),
-      manager.find(Education, { where, order: byPosition }),
-      manager.find(Skill, { where, order: byPosition }),
-      manager.find(Certification, { where, order: byPosition }),
-      manager.find(Project, { where, order: byPosition }),
-      manager.find(ProfileItem, { where, order: byPosition }),
-    ]);
+    // A transactional manager owns ONE pg client: concurrent queries on it are unsafe, so run them one by one.
+    // The pool-backed default can fan out.
+    const sequential = !!manager.queryRunner;
+    const load = <T>(tasks: Array<() => Promise<T[]>>) =>
+      sequential
+        ? tasks.reduce<Promise<T[][]>>(
+            async (acc, task) => [...(await acc), await task()],
+            Promise.resolve([]),
+          )
+        : Promise.all(tasks.map((task) => task()));
+    const [summaries, experiences, educations, skills, certifications, projects, items] =
+      (await load<object>([
+        () => manager.find(ProfileSummary, { where, order: byPosition }),
+        () =>
+          manager.find(Experience, {
+            where,
+            order: { position: 'ASC', startDate: 'DESC' },
+          }),
+        () => manager.find(Education, { where, order: byPosition }),
+        () => manager.find(Skill, { where, order: byPosition }),
+        () => manager.find(Certification, { where, order: byPosition }),
+        () => manager.find(Project, { where, order: byPosition }),
+        () => manager.find(ProfileItem, { where, order: byPosition }),
+      ])) as [
+        ProfileSummary[],
+        Experience[],
+        Education[],
+        Skill[],
+        Certification[],
+        Project[],
+        ProfileItem[],
+      ];
     const bullets = experiences.length
       ? await manager.find(ExperienceBullet, {
           where: { experienceId: In(experiences.map((e) => e.id)) },
