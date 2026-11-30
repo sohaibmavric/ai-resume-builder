@@ -1,6 +1,6 @@
 import { ApiError } from './errors';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5555/api/v1';
 
 export interface AuthSession {
   accessToken: string;

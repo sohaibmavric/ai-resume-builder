@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useAssistant, useAssistantPageJob } from '@/components/assistant/assistant-provider';
 import { GenerateForm } from '@/components/jobs/generate-form';
 import { KeywordChips } from '@/components/jobs/keyword-chips';
 import { ScoreGauge } from '@/components/resume/score';
@@ -17,6 +18,8 @@ export default function JobDetailPage() {
   const reanalyze = useReanalyze(id);
   const remove = useDeleteJobDescription();
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { openAssistant } = useAssistant();
+  useAssistantPageJob(jd?.analysisStatus === 'done' ? id : null);
 
   if (isLoading) return <p role="status">Loading…</p>;
   if (error || !jd)
@@ -78,8 +81,15 @@ export default function JobDetailPage() {
       ) : null}
 
       {jd.analysisStatus === 'running' || jd.analysisStatus === 'pending' ? (
-        <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-6">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" aria-hidden />
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-6"
+        >
+          <span
+            className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"
+            aria-hidden
+          />
           Extracting keywords and requirements…
         </div>
       ) : null}
@@ -110,12 +120,16 @@ export default function JobDetailPage() {
                   <p className="font-medium">Required keywords not in your profile</p>
                   <p className="mt-1">{requiredMissing.map((m) => m.term).join(', ')}</p>
                   <p className="mt-2 text-xs">
-                    These will <strong>not</strong> be added to your resume. If you genuinely have them,{' '}
-                    <Link href="/profile" className="font-medium underline">
-                      add them to your profile
-                    </Link>{' '}
-                    and the match updates instantly.
+                    These will <strong>not</strong> be added to your resume. If you genuinely have them, add them to
+                    your profile and the match updates instantly.
                   </p>
+                  <Button
+                    variant="secondary"
+                    className="mt-3 px-3 py-1.5"
+                    onClick={() => openAssistant({ jobDescriptionId: jd.id })}
+                  >
+                    Close the gaps with the assistant
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -123,13 +137,24 @@ export default function JobDetailPage() {
 
           <section aria-labelledby="keywords" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 id="keywords" className="mb-3 text-lg font-semibold">
-              Keywords <span className="text-sm font-normal text-slate-500">(✓ in your profile, ○ missing; bold = required)</span>
+              Keywords{' '}
+              <span className="text-sm font-normal text-slate-500">
+                (✓ in your profile, ○ missing; bold = required)
+              </span>
             </h2>
-            <KeywordChips report={jd.match} />
+            <KeywordChips
+              report={jd.match}
+              onMissingClick={(term) =>
+                openAssistant({
+                  jobDescriptionId: jd.id,
+                  draft: `About ${term}: `,
+                })
+              }
+            />
           </section>
 
           <section aria-labelledby="generate" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 id="generate" className="mb-1 text-lg font-semibold">
+            <h2 id="generate" tabIndex={-1} className="mb-1 text-lg font-semibold">
               Generate a tailored resume
             </h2>
             <p className="mb-4 text-sm text-slate-500">
