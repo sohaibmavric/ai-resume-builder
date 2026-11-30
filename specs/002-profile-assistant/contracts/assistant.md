@@ -17,9 +17,10 @@ ConversationView = {
   id; jobDescriptionId: string | null;
   job: { id; title; company; matchScore: number; missing: { term; importance; category }[] } | null;
   messages: { id; role: 'user' | 'assistant'; text; createdAt }[];
-  proposals: Proposal[];          // all proposals of the conversation, oldest first
+  proposals: Proposal[];          // all proposals of the conversation, oldest first. origin 'gap' = app-suggested
+                                  // card for a missing job keyword (created when a job conversation is opened)
 }
-Proposal = { id; type; payload; status; errorCode: string | null; createdAt; decidedAt: string | null; sourceMessageIds: string[] }
+Proposal = { id; type; payload; origin: 'gap' | 'chat'; status; errorCode: string | null; createdAt; decidedAt: string | null; sourceMessageIds: string[] }
 ```
 
 ## Proposal payloads

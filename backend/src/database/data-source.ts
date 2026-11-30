@@ -4,7 +4,7 @@ import {
   RefreshTokenEntity,
   RefreshTokenFamilyRevocationEntity,
 } from '../auth/refresh-tokens/refresh-token.entity.js';
-import { AssistantConversation, AssistantMessage, ProfileChangeProposal } from '../assistant/entities.js';
+import { AssistantConversation, AssistantMessage, AssistantUsage, ProfileChangeProposal } from '../assistant/entities.js';
 import { JobDescription } from '../job-descriptions/job-description.entity.js';
 import { GenerationJob } from '../jobs/generation-job.entity.js';
 import { Profile } from '../profile/entities/profile.entity.js';
@@ -30,6 +30,7 @@ import { TailoredResumes1764000000005 } from './migrations/1764000000005-Tailore
 import { RevocationPruneIndex1764000000006 } from './migrations/1764000000006-RevocationPruneIndex.js';
 import { ResumeSearchTrigram1764000000007 } from './migrations/1764000000007-ResumeSearchTrigram.js';
 import { ProfileAssistant1764000000008 } from './migrations/1764000000008-ProfileAssistant.js';
+import { AssistantUsageAndGuards1764000000009 } from './migrations/1764000000009-AssistantUsageAndGuards.js';
 import { SnakeNamingStrategy } from './snake-naming.strategy.js';
 
 /** Explicit lists (no globs) so the same config works in the app, the CLI (dist) and Vitest. */
@@ -53,8 +54,9 @@ export const entities = [
   AssistantConversation,
   AssistantMessage,
   ProfileChangeProposal,
+  AssistantUsage,
 ];
-export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003, JobDescriptions1764000000004, TailoredResumes1764000000005, RevocationPruneIndex1764000000006, ResumeSearchTrigram1764000000007, ProfileAssistant1764000000008];
+export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003, JobDescriptions1764000000004, TailoredResumes1764000000005, RevocationPruneIndex1764000000006, ResumeSearchTrigram1764000000007, ProfileAssistant1764000000008, AssistantUsageAndGuards1764000000009];
 
 export function buildDataSourceOptions(url: string): DataSourceOptions {
   return {

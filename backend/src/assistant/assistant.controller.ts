@@ -1,10 +1,22 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import type { AuthUser } from '../users/users.repository.js';
 import { approveSchema, sendMessageSchema } from './assistant.schemas.js';
-import { AssistantService, type ConversationView } from './assistant.service.js';
+import {
+  AssistantService,
+  type ConversationView,
+} from './assistant.service.js';
 
 const idSchema = z.uuid();
 const jobIdSchema = z.uuid().optional();
@@ -17,7 +29,8 @@ export class AssistantController {
   @Get('conversation')
   conversation(
     @CurrentUser() user: AuthUser,
-    @Query('jobDescriptionId', { schema: jobIdSchema }) jobDescriptionId?: string,
+    @Query('jobDescriptionId', { schema: jobIdSchema })
+    jobDescriptionId?: string,
   ): Promise<ConversationView> {
     return this.assistant.getConversation(user.id, jobDescriptionId);
   }
@@ -26,13 +39,21 @@ export class AssistantController {
   @Post('messages')
   @HttpCode(200)
   @Throttle({
-    default: { ttl: 60_000, limit: () => Number(process.env.THROTTLE_ASSISTANT_LIMIT ?? 20) },
+    default: {
+      ttl: 60_000,
+      limit: () => Number(process.env.THROTTLE_ASSISTANT_LIMIT ?? 20),
+    },
   })
   send(
     @CurrentUser() user: AuthUser,
-    @Body({ schema: sendMessageSchema }) body: z.infer<typeof sendMessageSchema>,
+    @Body({ schema: sendMessageSchema })
+    body: z.infer<typeof sendMessageSchema>,
   ): Promise<ConversationView> {
-    return this.assistant.sendMessage(user.id, body.jobDescriptionId, body.text);
+    return this.assistant.sendMessage(
+      user.id,
+      body.jobDescriptionId,
+      body.text,
+    );
   }
 
   @Post('proposals/:id/approve')
@@ -58,7 +79,8 @@ export class AssistantController {
   @HttpCode(204)
   async clear(
     @CurrentUser() user: AuthUser,
-    @Query('jobDescriptionId', { schema: jobIdSchema }) jobDescriptionId?: string,
+    @Query('jobDescriptionId', { schema: jobIdSchema })
+    jobDescriptionId?: string,
   ): Promise<void> {
     await this.assistant.clear(user.id, jobDescriptionId);
   }

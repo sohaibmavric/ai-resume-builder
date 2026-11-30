@@ -1,18 +1,30 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, IsNull, QueryFailedError, type Repository } from 'typeorm';
+import {
+  DataSource,
+  IsNull,
+  MoreThanOrEqual,
+  QueryFailedError,
+  type EntityManager,
+  type Repository,
+} from 'typeorm';
+import { normalizeTerm } from '../matching/normalizer.js';
 import { ApiException } from '../common/filters/api-exception.filter.js';
 import { JobDescriptionsService } from '../job-descriptions/job-descriptions.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { ProfileRepository } from '../profile/profile.repository.js';
 import { GENERAL_GREETING, kickoffMessage } from './assistant.prompt.js';
+import { newGapCards, suggestableGaps } from './gap-cards.js';
 import type { ProposalPayload, ProposalType } from './assistant.schemas.js';
 import type { JobGaps, ToolContext } from './assistant-tools.js';
 import {
   AssistantConversation,
   AssistantMessage,
+  AssistantUsage,
   ProfileChangeProposal,
 } from './entities.js';
+import { SkillIntentFallback } from './skill-intent-fallback.js';
 import { ProposalApplier } from './proposal-applier.service.js';
 import { AssistantRunner } from './runners/assistant-runner.js';
 
@@ -21,11 +33,27 @@ export const HISTORY_LIMIT = 40;
 
 const IMPORTANCE_ORDER = { required: 0, preferred: 1, mentioned: 2 } as const;
 const PG_UNIQUE_VIOLATION = '23505';
+const PG_FOREIGN_KEY_VIOLATION = '23503';
+
+function pgCode(error: unknown): string | undefined {
+  return error instanceof QueryFailedError
+    ? (error.driverError as { code?: string }).code
+    : undefined;
+}
+
+/** A proposal created during a turn, persisted with the turn once it has succeeded. */
+interface ProposalDraft {
+  id: string;
+  type: ProposalType;
+  payload: ProposalPayload;
+  createdAt: Date;
+}
 
 export interface ProposalView {
   id: string;
   type: ProposalType;
   payload: ProposalPayload;
+  origin: ProfileChangeProposal['origin'];
   status: ProfileChangeProposal['status'];
   errorCode: string | null;
   sourceMessageIds: string[];
@@ -71,6 +99,7 @@ export function capHistory(items: unknown[], limit = HISTORY_LIMIT): unknown[] {
 export class AssistantService {
   /** One turn per conversation at a time: history is read-modify-write. Single instance (as the job runner). */
   private readonly busy = new Set<string>();
+  private readonly logger = new Logger(AssistantService.name);
 
   constructor(
     @InjectRepository(AssistantConversation)
@@ -79,12 +108,15 @@ export class AssistantService {
     private readonly messages: Repository<AssistantMessage>,
     @InjectRepository(ProfileChangeProposal)
     private readonly proposals: Repository<ProfileChangeProposal>,
+    @InjectRepository(AssistantUsage)
+    private readonly usage: Repository<AssistantUsage>,
     private readonly dataSource: DataSource,
     private readonly jds: JobDescriptionsService,
     private readonly jobs: JobsService,
     private readonly profiles: ProfileRepository,
     private readonly runner: AssistantRunner,
     private readonly applier: ProposalApplier,
+    private readonly fallback: SkillIntentFallback,
   ) {
     // Each user message is one AI call: it shares the generation jobs' daily quota (FR-040).
     jobs.registerUsageSource((userId, since) =>
@@ -100,7 +132,11 @@ export class AssistantService {
       userId,
       jobDescriptionId ?? null,
     );
-    return this.view(conversation);
+    // The gaps are computed once per request and shared by the sync and the view.
+    const gaps = conversation.jobDescriptionId
+      ? await this.syncGapCards(conversation)
+      : undefined;
+    return this.view(conversation, true, gaps);
   }
 
   async sendMessage(
@@ -121,39 +157,156 @@ export class AssistantService {
     this.busy.add(conversation.id);
     try {
       await this.jobs.assertQuota(userId);
-      const userMessage = await this.messages.save(
-        this.messages.create({
-          conversationId: conversation.id,
-          role: 'user',
-          text,
-        }),
-      );
-      const context = await this.toolContext(conversation, userMessage);
+      // The AI call costs money, so it counts even if it fails (written before the call, in the append-only log).
+      // Known and accepted: assertQuota + save is not atomic, so simultaneous turns in different conversations of
+      // one user can overshoot the daily limit by about one message. Not worth a lock for a soft cost cap.
+      await this.usage.save(this.usage.create({ userId }));
+      // Nothing of the turn is persisted until it has succeeded: no user message without a reply, no cards
+      // without the message they answer. Ids are assigned up front so cards can reference the user message.
+      const userMessage = { id: randomUUID(), text, createdAt: new Date() };
+      const drafts: ProposalDraft[] = [];
+      const context = await this.toolContext(conversation, userMessage, drafts);
       const result = await this.runner.turn({
         history: conversation.sdkHistory,
         message: text,
         context,
       });
-      await this.dataSource.transaction(async (manager) => {
-        await manager.save(AssistantMessage, {
-          conversationId: conversation.id,
-          role: 'assistant',
-          text: result.reply.slice(0, 8000),
-        });
-        await manager.update(
-          AssistantConversation,
-          { id: conversation.id },
-          {
-            sdkHistory: capHistory(result.history) as object[],
-            updatedAt: new Date(),
-          },
-        );
+      // The model sometimes answers in text instead of calling the tool: do what the user explicitly asked.
+      const note = await this.fallbackNote(context, text, result.reply);
+      const replyAt = new Date(
+        Math.max(Date.now(), userMessage.createdAt.getTime() + 1),
+      );
+      await this.persistTurn(conversation, userMessage, drafts, {
+        reply: result.reply,
+        note,
+        replyAt,
+        history: result.history,
       });
       return this.view(
         await this.conversations.findOneByOrFail({ id: conversation.id }),
       );
     } finally {
       this.busy.delete(conversation.id);
+    }
+  }
+
+  /**
+   * Saves a finished turn atomically. Two turns of the same conversation (two tabs) can both draft the same
+   * pending card; the partial unique index lets one win. The loser drops its duplicate drafts and retries so the
+   * reply is still saved (never a 500). A conversation cleared under the turn (FK violation) is a 409.
+   */
+  private async persistTurn(
+    conversation: AssistantConversation,
+    userMessage: { id: string; text: string; createdAt: Date },
+    drafts: ProposalDraft[],
+    turn: {
+      reply: string;
+      note: string | null;
+      replyAt: Date;
+      history: unknown[];
+    },
+  ): Promise<void> {
+    let attempt = drafts;
+    for (let i = 0; ; i++) {
+      try {
+        await this.saveTurn(conversation, userMessage, attempt, turn);
+        return;
+      } catch (error) {
+        const code = pgCode(error);
+        if (code === PG_FOREIGN_KEY_VIOLATION)
+          throw new ApiException(
+            409,
+            'ASSISTANT_BUSY',
+            'The conversation was cleared while the assistant was answering. Please try again.',
+          );
+        if (code !== PG_UNIQUE_VIOLATION || i >= 1) throw error;
+        attempt = await this.withoutPendingDuplicates(conversation.id, drafts);
+      }
+    }
+  }
+
+  private async withoutPendingDuplicates(
+    conversationId: string,
+    drafts: ProposalDraft[],
+  ): Promise<ProposalDraft[]> {
+    const pending = await this.proposals.find({
+      where: { conversationId, status: 'pending' },
+    });
+    const keyOf = (type: string, payload: ProposalPayload) =>
+      `${type}:${normalizeTerm(
+        'skillId' in payload
+          ? payload.skillId
+          : 'text' in payload
+            ? payload.text
+            : 'name' in payload
+              ? payload.name
+              : '',
+      )}`;
+    const taken = new Set(pending.map((p) => keyOf(p.type, p.payload)));
+    return drafts.filter((d) => !taken.has(keyOf(d.type, d.payload)));
+  }
+
+  private async saveTurn(
+    conversation: AssistantConversation,
+    userMessage: { id: string; text: string; createdAt: Date },
+    drafts: ProposalDraft[],
+    turn: {
+      reply: string;
+      note: string | null;
+      replyAt: Date;
+      history: unknown[];
+    },
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      await manager.save(AssistantMessage, {
+        id: userMessage.id,
+        conversationId: conversation.id,
+        role: 'user',
+        text: userMessage.text,
+        createdAt: userMessage.createdAt,
+      });
+      for (const draft of drafts)
+        await manager.save(ProfileChangeProposal, {
+          id: draft.id,
+          conversationId: conversation.id,
+          userId: conversation.userId,
+          type: draft.type,
+          payload: draft.payload,
+          sourceMessageIds: [userMessage.id],
+          createdAt: draft.createdAt,
+        });
+      await manager.save(AssistantMessage, {
+        conversationId: conversation.id,
+        role: 'assistant',
+        text: turn.reply.slice(0, 8000),
+        note: turn.note,
+        createdAt: turn.replyAt,
+      });
+      await manager.update(
+        AssistantConversation,
+        { id: conversation.id },
+        {
+          sdkHistory: capHistory(turn.history) as object[],
+          updatedAt: new Date(),
+        },
+      );
+    });
+  }
+
+  /** Best effort: a failing fallback must never lose the model's turn. Never logs message content (PII). */
+  private async fallbackNote(
+    context: ToolContext,
+    text: string,
+    reply: string,
+  ): Promise<string | null> {
+    try {
+      const notes = await this.fallback.apply(context, text, reply);
+      return notes.length ? notes.join(' ').slice(0, 2000) : null;
+    } catch (error) {
+      this.logger.warn(
+        `Skill intent fallback failed: ${(error as Error)?.name ?? 'Error'}`,
+      );
+      return null;
     }
   }
 
@@ -177,9 +330,16 @@ export class AssistantService {
 
   async reject(userId: string, proposalId: string): Promise<ConversationView> {
     const proposal = await this.ownedProposal(userId, proposalId);
-    await this.dataSource.transaction((manager) =>
-      this.applier.reject(manager, userId, proposalId),
-    );
+    await this.dataSource.transaction(async (manager) => {
+      await this.applier.reject(manager, userId, proposalId);
+      // Rejecting a suggested keyword card means "I don't have it": it stays a gap and is never suggested again.
+      if (proposal.origin === 'gap' && 'name' in proposal.payload)
+        await this.appendDeclined(
+          manager,
+          proposal.conversationId,
+          normalizeTerm(proposal.payload.name),
+        );
+    });
     return this.view(
       await this.conversations.findOneByOrFail({ id: proposal.conversationId }),
     );
@@ -187,10 +347,22 @@ export class AssistantService {
 
   async clear(userId: string, jobDescriptionId?: string | null): Promise<void> {
     if (jobDescriptionId) await this.jds.findOwned(userId, jobDescriptionId);
-    await this.conversations.delete({
-      userId,
-      jobDescriptionId: jobDescriptionId ?? IsNull(),
-    });
+    const where = { userId, jobDescriptionId: jobDescriptionId ?? IsNull() };
+    const existing = await this.conversations.findOneBy(where);
+    if (!existing) return;
+    // Deleting under a running turn would break its writes (FK) and lose the reply.
+    if (this.busy.has(existing.id))
+      throw new ApiException(
+        409,
+        'ASSISTANT_BUSY',
+        'The assistant is still answering your previous message.',
+      );
+    this.busy.add(existing.id);
+    try {
+      await this.conversations.delete({ id: existing.id });
+    } finally {
+      this.busy.delete(existing.id);
+    }
   }
 
   /** Data export (FR-050). */
@@ -245,6 +417,85 @@ export class AssistantService {
     }
   }
 
+  private async appendDeclined(
+    manager: EntityManager,
+    conversationId: string,
+    keyword: string,
+  ): Promise<void> {
+    await manager
+      .createQueryBuilder()
+      .update(AssistantConversation)
+      .set({
+        declinedKeywords: () => `array_append("declined_keywords", :keyword)`,
+      })
+      .where('id = :id AND NOT (:keyword = ANY("declined_keywords"))', {
+        id: conversationId,
+        keyword,
+      })
+      .execute();
+  }
+
+  /**
+   * One pending "Add skill" card per missing job keyword, required first (FR-010). Runs when a job conversation is
+   * opened: creates them for a new conversation and adds only never-suggested keywords to an existing one (e.g.
+   * after the job was re-analysed). A keyword that ever had a card (approved, rejected, failed) or is declined or
+   * already in the profile gets none. No AI, no quota. Never throws: opening the panel must not fail on this.
+   */
+  private async syncGapCards(
+    conversation: AssistantConversation,
+  ): Promise<JobGaps | null | undefined> {
+    const { id: conversationId, userId, jobDescriptionId } = conversation;
+    if (!jobDescriptionId) return null;
+    // undefined = not computed (the view then computes it itself).
+    let gaps: JobGaps | null | undefined;
+    try {
+      gaps = await this.gaps(userId, jobDescriptionId);
+      // Nothing missing that could be a card: no further reads or writes.
+      if (!gaps || !suggestableGaps(gaps).length) return gaps;
+      const [existing, profile] = await Promise.all([
+        this.proposals.find({ where: { conversationId, type: 'add_skill' } }),
+        this.profiles.loadAggregate(userId),
+      ]);
+      const skip = new Set<string>([
+        ...conversation.declinedKeywords,
+        ...profile.skills.map((s) => normalizeTerm(s.name)),
+        ...existing.flatMap((p) =>
+          'name' in p.payload ? [normalizeTerm(p.payload.name)] : [],
+        ),
+      ]);
+      const cards = newGapCards(gaps, skip);
+      if (!cards.length) return gaps;
+      const anchor = await this.messages.findOne({
+        where: { conversationId },
+        order: { createdAt: 'ASC' },
+      });
+      if (!anchor) return gaps;
+      const base = Date.now();
+      await this.dataSource.transaction(async (manager) => {
+        for (const [i, card] of cards.entries())
+          await manager.save(ProfileChangeProposal, {
+            conversationId,
+            userId,
+            type: 'add_skill',
+            origin: 'gap',
+            payload: { name: card.name, category: card.category },
+            sourceMessageIds: [anchor.id],
+            createdAt: new Date(base + i),
+          });
+      });
+    } catch (error) {
+      // Two tabs syncing at once: the unique index lets one win. Anything else is logged, never the content.
+      if (!(
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === PG_UNIQUE_VIOLATION
+      ))
+        this.logger.warn(
+          `Gap card sync failed: ${(error as Error)?.name ?? 'Error'}`,
+        );
+    }
+    return gaps;
+  }
+
   /** Live gaps: the match is recomputed against the current profile, so approved changes show at once (FR-031). */
   private async gaps(
     userId: string,
@@ -287,7 +538,8 @@ export class AssistantService {
 
   private async toolContext(
     conversation: AssistantConversation,
-    userMessage: AssistantMessage,
+    userMessage: { id: string; text: string },
+    drafts: ProposalDraft[],
   ): Promise<ToolContext> {
     const { userId, id: conversationId } = conversation;
     const [profile, history, pending, gaps] = await Promise.all([
@@ -306,6 +558,10 @@ export class AssistantService {
     ]);
     const before = history.filter((m) => m.id !== userMessage.id);
     const declined = new Set(conversation.declinedKeywords);
+    const pendingList = pending.map((p) => ({
+      type: p.type,
+      payload: p.payload,
+    }));
     return {
       profile,
       userMessages: [
@@ -316,39 +572,31 @@ export class AssistantService {
         before.filter((m) => m.role === 'assistant').at(-1)?.text ?? null,
       declined,
       gaps,
-      pending: pending.map((p) => ({ type: p.type, payload: p.payload })),
-      createProposal: async (type, payload) => {
-        const saved = await this.proposals.save(
-          this.proposals.create({
-            conversationId,
-            userId,
-            type,
-            payload,
-            sourceMessageIds: [userMessage.id],
-          }),
-        );
-        return saved.id;
+      pending: pendingList,
+      attempted: new Set<string>(),
+      // Synchronous on purpose: the agent SDK runs a response's tool calls concurrently, and the guards read
+      // `pending` right before calling this, so the reservation must happen before any await.
+      createProposal: (type, payload) => {
+        const id = randomUUID();
+        const last = drafts.at(-1)?.createdAt.getTime() ?? 0;
+        drafts.push({
+          id,
+          type,
+          payload,
+          createdAt: new Date(Math.max(Date.now(), last + 1)),
+        });
+        pendingList.push({ type, payload });
+        return Promise.resolve(id);
       },
-      recordDeclined: async (keyword) => {
-        await this.conversations
-          .createQueryBuilder()
-          .update()
-          .set({
-            declinedKeywords: () =>
-              `array_append("declined_keywords", :keyword)`,
-          })
-          .where('id = :id AND NOT (:keyword = ANY("declined_keywords"))', {
-            id: conversationId,
-            keyword,
-          })
-          .execute();
-      },
+      recordDeclined: (keyword) =>
+        this.appendDeclined(this.dataSource.manager, conversationId, keyword),
     };
   }
 
   private async view(
     conversation: AssistantConversation,
     withJob = true,
+    knownGaps?: JobGaps | null,
   ): Promise<ConversationView> {
     const [messages, proposals] = await Promise.all([
       this.messages.find({
@@ -362,7 +610,11 @@ export class AssistantService {
     ]);
     const jobId = conversation.jobDescriptionId;
     const gaps =
-      withJob && jobId ? await this.gaps(conversation.userId, jobId) : null;
+      knownGaps !== undefined
+        ? knownGaps
+        : withJob && jobId
+          ? await this.gaps(conversation.userId, jobId)
+          : null;
     return {
       id: conversation.id,
       jobDescriptionId: jobId,
@@ -376,10 +628,10 @@ export class AssistantService {
           }
         : null,
       declinedKeywords: conversation.declinedKeywords,
-      messages: messages.map(({ id, role, text, createdAt }) => ({
+      messages: messages.map(({ id, role, text, note, createdAt }) => ({
         id,
         role,
-        text,
+        text: note ? `${text} ${note}`.trim() : text,
         createdAt,
       })),
       proposals: proposals.map(
@@ -387,6 +639,7 @@ export class AssistantService {
           id,
           type,
           payload,
+          origin,
           status,
           errorCode,
           sourceMessageIds,
@@ -396,6 +649,7 @@ export class AssistantService {
           id,
           type,
           payload,
+          origin,
           status,
           errorCode,
           sourceMessageIds,
@@ -417,13 +671,8 @@ export class AssistantService {
   }
 
   private countUserMessages(userId: string, since: Date): Promise<number> {
-    return this.messages
-      .createQueryBuilder('m')
-      .innerJoin(AssistantConversation, 'c', 'c.id = m.conversation_id')
-      .where(
-        'c.user_id = :userId AND m.role = :role AND m.created_at >= :since',
-        { userId, role: 'user', since },
-      )
-      .getCount();
+    return this.usage.count({
+      where: { userId, createdAt: MoreThanOrEqual(since) },
+    });
   }
 }

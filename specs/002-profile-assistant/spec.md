@@ -9,37 +9,39 @@ keywords/skills/stacks — fully agentic — so I can get my resume 100% aligned
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Close a job's keyword gaps through a guided conversation (Priority: P1)
+### User Story 1 - Close a job's keyword gaps with one Add-skill card per missing keyword (Priority: P1)
 
 On a job description page the user sees "Required keywords not in your profile: scalable backend architecture,
 APIs, database integrations, application security, automated testing, unit testing". They click that notice (or a
-missing keyword chip). The assistant opens beside the page, already knowing the job and its gaps, and goes through
-the missing keywords one at a time, most important first: "Have you worked with *unit testing*? If so, in which role
-and what did you do?" The user answers in plain language. For each keyword the user genuinely has, the assistant
-proposes concrete profile changes: add the skill, and add an achievement bullet to the role the user named, written
-from what the user said. For each keyword the user does not have, the assistant moves on and leaves it as a gap.
+missing keyword chip). The assistant opens beside the page, already knowing the job and its gaps, with one pending
+"Add skill" card per missing keyword, required first, each showing its importance and "Approve only if you've
+genuinely used it." The user approves the keywords they genuinely have and rejects the rest; each individual Approve
+click is their claim, and there is no approve-all. For the ones they approved they then say in plain language where
+and how they used them, and the assistant proposes an achievement bullet on the role they named, written from what
+they said. A rejected keyword stays a gap and is never suggested again.
 
 **Why this priority**: This is the core value: turning "missing keywords" into a profile that truthfully reflects the
 user's real experience, so tailored resumes can align with the job as closely as honestly possible.
 
 **Independent Test**: With a profile and an analyzed job that has missing keywords, open the assistant from the job
-page, answer "yes" with details for one keyword and "no" for another, approve the proposals, and verify the profile
-gained exactly the approved skill/bullet, the match score rose, and the declined keyword is still a gap.
+page, approve one gap card and reject another, give details for the approved one, approve the bullet, and verify the
+profile gained exactly the approved skill/bullet, the match score rose, and the rejected keyword is still a gap.
 
 **Acceptance Scenarios**:
 
-1. **Given** a job with missing required keywords, **When** the user opens the assistant from the gap notice,
-   **Then** the assistant greets them with the job title and the list of missing keywords (required first) and asks
-   about the first one.
-2. **Given** the assistant asked about a keyword, **When** the user confirms they have it and describes where and how
-   they used it, **Then** the assistant shows proposal cards: "Add skill: Unit testing (Technical)" and "Add bullet to
-   Senior Backend Engineer · Acme Cloud: '…'" with the exact text, each with Approve and Reject.
+1. **Given** a job with missing keywords, **When** the user opens the assistant from the gap notice, **Then** the
+   assistant greets them with the match score and the number of missing keywords (and how many are required), and one
+   pending "Add skill" card per skill-like missing keyword is shown, required first, then preferred, then mentioned.
+   Keywords already in the profile, declined, or already carded get none. Reopening never duplicates cards.
+2. **Given** the user approved a gap card and says where and how they used the skill, **Then** the assistant shows
+   "Add bullet to Senior Backend Engineer · Acme Cloud: '…'" with the exact text, with Approve and Reject.
 3. **Given** a proposal card, **When** the user approves it, **Then** the change is applied to the profile, the card
    shows it was applied, and the job's match score shown in the assistant updates.
-4. **Given** a proposal card, **When** the user rejects it, **Then** nothing in the profile changes.
-5. **Given** the user says they do not have a keyword, **When** the assistant continues, **Then** it proposes nothing
-   for that keyword and moves on; the keyword remains a gap.
-6. **Given** all gaps were discussed, **When** the conversation ends, **Then** the assistant summarizes what was added,
+4. **Given** a proposal card, **When** the user rejects it, **Then** nothing in the profile changes; rejecting a gap
+   card also records the keyword as declined, so it stays a gap and is not suggested again.
+5. **Given** the user rejects a gap card or says they do not have a keyword, **Then** nothing is proposed for it;
+   the keyword remains a gap.
+6. **Given** all cards were decided, **When** the user asks, **Then** the assistant summarizes what was added,
    what remains a gap, and the new match score, and offers to generate a tailored resume for this job.
 
 ---
@@ -147,14 +149,19 @@ cards remain. Clear it: history is empty. Use "Generate tailored resume": a new 
 
 **Conversation**
 
-- **FR-010**: In a job-focused conversation, the assistant MUST start with the job and its missing keywords (required
-  first) and discuss them one at a time.
-- **FR-011**: For each keyword, the assistant MUST ask whether the user genuinely has it and, if so, where (role or
-  project) and how they used it, including any real results.
+- **FR-010**: Opening a job-focused conversation MUST show the match score and one pending "Add skill" card per
+  skill-like missing keyword (required, then preferred, then mentioned), created deterministically by the app with no
+  AI call and no quota use. Keywords already in the profile, declined, or that ever had a card in the conversation
+  get none, so decided cards are never recreated. Opening an existing conversation adds cards only for keywords that
+  never had one (e.g. after re-analysis). Clearing the conversation starts over.
+- **FR-011**: Each gap card MUST show the keyword's importance and "Approve only if you've genuinely used it." After
+  approving, the assistant MUST invite the user to say where and how they used the skill, including real results,
+  and propose a bullet from those words only.
 - **FR-012**: The assistant MUST handle free-form requests to add or remove skills, add achievement bullets to an
   existing role, and add certifications, asking a clarifying question when the target or category is ambiguous.
-- **FR-013**: The assistant MUST NOT propose a keyword the user said they do not have, and MUST NOT bulk-add keywords
-  without per-keyword confirmation.
+- **FR-013**: The user's individual Approve click on a gap card is the claim. There MUST be no approve-all or bulk
+  action, and the assistant MUST NOT propose a skill the user did not claim (gap cards do not relax the model's tool
+  guards). Rejecting a gap card MUST record the keyword as declined so it is never suggested again.
 - **FR-014**: When all gaps are discussed, the assistant MUST summarize added items, remaining gaps and the updated
   match score.
 

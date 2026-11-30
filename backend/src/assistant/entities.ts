@@ -30,8 +30,21 @@ export class AssistantMessage {
   @Column({ type: 'uuid' }) conversationId: string;
   @Column({ type: 'varchar', length: 10 }) role: MessageRole;
   @Column({ type: 'text' }) text: string;
+  /** Server-added lines (skill-intent fallback). Shown after `text` but never part of what the model said. */
+  @Column({ type: 'text', nullable: true }) note: string | null;
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
+
+/** Append-only record of one AI-backed user message: survives clearing a conversation, so the quota cannot be reset. */
+@Entity({ name: 'assistant_usage' })
+export class AssistantUsage {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'uuid' }) userId: string;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+/** 'gap' = suggested by the app for a missing job keyword; 'chat' = proposed in the conversation. */
+export type ProposalOrigin = 'gap' | 'chat';
 
 export type ProposalStatus = 'pending' | 'applied' | 'rejected' | 'failed';
 
@@ -44,6 +57,8 @@ export class ProfileChangeProposal {
   @Column({ type: 'jsonb' }) payload: ProposalPayload;
   @Column({ type: 'uuid', array: true, default: '{}' })
   sourceMessageIds: string[];
+  @Column({ type: 'varchar', length: 10, default: 'chat' })
+  origin: ProposalOrigin;
   @Column({ type: 'varchar', length: 10, default: 'pending' })
   status: ProposalStatus;
   @Column({ type: 'varchar', length: 60, nullable: true }) errorCode:

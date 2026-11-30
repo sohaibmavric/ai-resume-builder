@@ -1,6 +1,9 @@
 import { Injectable, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AccountDataRegistry, type AccountDataContributor } from '../account/account-data.registry.js';
+import {
+  AccountDataRegistry,
+  type AccountDataContributor,
+} from '../account/account-data.registry.js';
 import { FabricationGuardrail } from '../ai/guardrails/fabrication.guardrail.js';
 import { APP_ENV } from '../config/config.module.js';
 import type { Env } from '../config/env.js';
@@ -9,7 +12,13 @@ import { ProfileModule } from '../profile/profile.module.js';
 import { AssistantTools } from './assistant-tools.js';
 import { AssistantController } from './assistant.controller.js';
 import { AssistantService } from './assistant.service.js';
-import { AssistantConversation, AssistantMessage, ProfileChangeProposal } from './entities.js';
+import {
+  AssistantConversation,
+  AssistantMessage,
+  AssistantUsage,
+  ProfileChangeProposal,
+} from './entities.js';
+import { SkillIntentFallback } from './skill-intent-fallback.js';
 import { ProposalApplier } from './proposal-applier.service.js';
 import { AssistantRunner } from './runners/assistant-runner.js';
 import { FakeAssistantRunner } from './runners/fake-assistant-runner.js';
@@ -34,7 +43,12 @@ export class AssistantDataContributor implements AccountDataContributor {
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([AssistantConversation, AssistantMessage, ProfileChangeProposal]),
+    TypeOrmModule.forFeature([
+      AssistantConversation,
+      AssistantMessage,
+      AssistantUsage,
+      ProfileChangeProposal,
+    ]),
     ProfileModule,
     JobDescriptionsModule,
   ],
@@ -46,10 +60,15 @@ export class AssistantDataContributor implements AccountDataContributor {
     {
       provide: AssistantRunner,
       inject: [APP_ENV, AssistantTools, FakeAssistantRunner],
-      useFactory: (env: Env, tools: AssistantTools, fake: FakeAssistantRunner): AssistantRunner =>
+      useFactory: (
+        env: Env,
+        tools: AssistantTools,
+        fake: FakeAssistantRunner,
+      ): AssistantRunner =>
         env.AI_FAKE ? fake : new OpenAiAssistantRunner(env, tools),
     },
     ProposalApplier,
+    SkillIntentFallback,
     AssistantService,
     AssistantDataContributor,
   ],

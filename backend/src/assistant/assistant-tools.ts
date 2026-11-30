@@ -14,6 +14,12 @@ import {
 import type { SkillCategory } from '../profile/entities/sections.entity.js';
 import type { ProfileAggregate } from '../profile/profile.view.js';
 import type { ProposalPayload, ProposalType } from './assistant.schemas.js';
+import {
+  parseSkillIntents,
+  splitClauses,
+  splitSentenceClauses,
+  splitSentences,
+} from './skill-intents.js';
 
 export interface JobGaps {
   jobDescriptionId: string;
@@ -43,20 +49,36 @@ export interface ToolContext {
   gaps: JobGaps | null;
   /** Proposals still pending in this conversation (including ones created earlier in this turn). */
   pending: Array<{ type: ProposalType; payload: ProposalPayload }>;
+  /** Skill add/remove calls made this turn (`add:kafka`), whether created or blocked: the service fallback skips them. */
+  attempted: Set<string>;
   createProposal(type: ProposalType, payload: ProposalPayload): Promise<string>;
   recordDeclined(normalizedKeyword: string): Promise<void>;
 }
 
-export type ToolResult = { ok: true; proposalId: string } | { blocked: string };
+export type SkillBlockReason =
+  | 'declined'
+  | 'already_in_profile'
+  | 'pending'
+  | 'not_claimed'
+  | 'not_in_profile';
+
+export type ToolResult =
+  | { ok: true; proposalId: string }
+  | { blocked: string; reason?: SkillBlockReason };
 
 const NEGATION =
   /\b(no|not|never|none|don'?t|do not|doesn'?t|haven'?t|have not|hasn'?t|didn'?t|did not|without|lack|remove|delete|drop|unfamiliar)\b/i;
 const AFFIRMATIVE =
   /^\s*(yes|yeah|yep|yup|sure|correct|right|absolutely|definitely|of course|i do|i have|i did|i've|ive)\b/i;
 
-function sentences(text: string): string[] {
-  return text.split(/(?<=[.!?;])\s+|\n+/).filter((s) => s.trim());
-}
+const sentences = splitSentences;
+
+const FIRST_PERSON =
+  /\b(?:i|i've|ive|i'm|im|we|we've)\b|\bmy (?:experience|skills?|background|work|team|role|projects?|job|stack)\b/i;
+const HYPOTHETICAL =
+  /\b(?:wish|if|whether|would|could|might|maybe|perhaps|hope|hoping|should|planning to|plan to|want to|wanna|going to|learning|learn|studying|applying|applied to|heard of|heard about|interested in|interest in|looking to|trying to|curious|considering|exploring)\b/i;
+const THIRD_PERSON =
+  /\b(?:he|she|they|coworker|co-worker|colleague|friend|boss|manager|teammate|someone|people|everyone)\b/i;
 
 /**
  * The truthfulness guards (spec US3, contracts/assistant.md). Pure apart from the two callbacks in the context,
@@ -95,6 +117,10 @@ export class AssistantTools {
       matchScore: ctx.gaps.score,
       missing,
       declined: [...ctx.declined],
+      /** Keywords whose "Add skill" card is on screen waiting for the user's own Approve / Reject. */
+      awaitingApproval: ctx.pending.flatMap((p) =>
+        p.type === 'add_skill' && 'name' in p.payload ? [p.payload.name] : [],
+      ),
     };
   }
 
@@ -105,19 +131,26 @@ export class AssistantTools {
     const name = input.name.trim();
     const key = normalizeTerm(name);
     if (!key) return { blocked: 'Empty skill name.' };
+    ctx.attempted.add(`add:${key}`);
     if (ctx.declined.has(key))
       return {
         blocked: `The user said they do not have "${name}". Do not propose it.`,
+        reason: 'declined',
       };
     if (ctx.profile.skills.some((s) => normalizeTerm(s.name) === key))
-      return { blocked: `"${name}" is already in the profile skills.` };
+      return {
+        blocked: `"${name}" is already in the profile skills.`,
+        reason: 'already_in_profile',
+      };
     if (this.hasPending(ctx, 'add_skill', key))
       return {
         blocked: `A proposal to add "${name}" is already waiting for the user's decision.`,
+        reason: 'pending',
       };
     if (!this.userClaims(ctx, name))
       return {
         blocked: `The user has not said they have "${name}". Ask them first, in their own words; never assume.`,
+        reason: 'not_claimed',
       };
     return {
       ok: true,
@@ -133,10 +166,12 @@ export class AssistantTools {
     input: { name: string },
   ): Promise<ToolResult> {
     const key = normalizeTerm(input.name);
+    ctx.attempted.add(`remove:${key}`);
     const skill = ctx.profile.skills.find((s) => normalizeTerm(s.name) === key);
     if (!skill)
       return {
         blocked: `"${input.name}" is not in the profile skills, so there is nothing to remove.`,
+        reason: 'not_in_profile',
       };
     if (
       ctx.pending.some(
@@ -148,6 +183,7 @@ export class AssistantTools {
     )
       return {
         blocked: `A proposal to remove "${skill.name}" is already waiting for the user's decision.`,
+        reason: 'pending',
       };
     return {
       ok: true,
@@ -275,22 +311,52 @@ export class AssistantTools {
    * assistant question that named a missing job keyword (the guided flow: "Do you have Kafka?" → "Yes, at Acme").
    */
   userClaims(ctx: ToolContext, term: string): boolean {
+    const key = normalizeTerm(term);
+    // An explicit command for this very skill ("please add Kafka to my skills") is a claim.
     if (
-      this.claimSentences(ctx).some((s) => containsTerm(prepareCorpus(s), term))
+      ctx.userMessages.some((m) =>
+        parseSkillIntents(m).some(
+          (i) => i.kind === 'add' && normalizeTerm(i.name) === key,
+        ),
+      )
     )
       return true;
-    return this.affirmedGapTerms(ctx).some(
-      (t) => normalizeTerm(t) === normalizeTerm(term),
-    );
+    if (
+      this.skillClaimClauses(ctx).some((c) =>
+        containsTerm(prepareCorpus(c), term),
+      )
+    )
+      return true;
+    return this.affirmedGapTerms(ctx).some((t) => normalizeTerm(t) === key);
+  }
+
+  /**
+   * Clauses that vouch for a skill: first-person statements of fact ("I used Kafka at Acme"). Questions,
+   * wishes, conditionals and statements about other people never do; a negation only disqualifies its own clause.
+   */
+  private skillClaimClauses(ctx: ToolContext): string[] {
+    return ctx.userMessages
+      .flatMap(splitSentences)
+      .filter((s) => !/\?\s*$/.test(s))
+      .flatMap(splitSentenceClauses)
+      .filter(
+        (c) =>
+          !NEGATION.test(c) &&
+          FIRST_PERSON.test(c) &&
+          !HYPOTHETICAL.test(c) &&
+          !THIRD_PERSON.test(c),
+      );
   }
 
   /** User sentences without negation: the only text that can vouch for a new fact. */
   private claimSentences(ctx: ToolContext): string[] {
-    return ctx.userMessages.flatMap(sentences).filter((s) => !NEGATION.test(s));
+    return ctx.userMessages
+      .flatMap(splitClauses)
+      .filter((s) => !NEGATION.test(s));
   }
 
   /** Missing job keywords the latest user message affirmed in reply to an assistant question naming exactly them. */
-  private affirmedGapTerms(ctx: ToolContext): string[] {
+  affirmedGapTerms(ctx: ToolContext): string[] {
     const latest = ctx.userMessages.at(-1);
     if (!ctx.gaps || !ctx.lastAssistantMessage || !latest) return [];
     const firstSentence = sentences(latest)[0] ?? '';

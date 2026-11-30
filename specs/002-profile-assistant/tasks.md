@@ -29,16 +29,30 @@ description: "Task list for 002 Profile Assistant"
 
 ## Phase 4: Web (US1, US2, US4)
 
-- [ ] A012 [US2] API hooks in `web/src/lib/api/assistant-hooks.ts`
-- [ ] A013 [US2] `AssistantProvider` + FAB + accessible panel (messages, typing state, proposal cards with Approve / Edit / Reject, clear, job header with live score, generate resume) in `web/src/components/assistant/`
-- [ ] A014 [US1] Job page: gap notice + missing keyword chips open the assistant for that job in `web/src/app/(app)/jobs/[id]/page.tsx`
-- [ ] A015 [US4] E2E: open from gaps, say yes with details → approve skill + bullet → score rises; say no → stays a gap; free-form remove; reload keeps history; clear in `web/e2e/assistant.spec.ts`
+- [X] A012 [US2] API hooks in `web/src/lib/api/assistant-hooks.ts`
+- [X] A013 [US2] `AssistantProvider` + FAB + accessible panel (messages, typing state, proposal cards with Approve / Edit / Reject, clear, job header with live score, generate resume) in `web/src/components/assistant/`
+- [X] A014 [US1] Job page: gap notice + missing keyword chips open the assistant for that job in `web/src/app/(app)/jobs/[id]/page.tsx`
+- [X] A015 [US4] E2E: open from gaps, say yes with details → approve skill + bullet → score rises; say no → stays a gap; free-form remove; reload keeps history; clear in `web/e2e/assistant.spec.ts`
 
 ## Phase 5: Verification
 
-- [ ] A016 Full suites green (unit, integration, ATS, web, e2e), lint/typecheck, migration up/down/up
-- [ ] A017 Code review of the 002 diff and fixes
+- [X] A016 Full suites green (unit, integration, ATS, web, e2e), lint/typecheck, migration up/down/up
+- [X] A017 Code review of the 002 diff and fixes (superseded by A022)
+
+## Phase 6: Follow-ups (user feedback, 2026-11-27)
+
+- [X] A018 Tailored resumes include ALL profile data (every experience, education, certification, project, skill). AI only rewrites bullets and orders/groups; nothing is dropped or condensed. Page target is soft: tighten layout first, then grow pages. `backend/src/ai/tailoring/*`, `backend/src/ai/agents/tailoring.fakes.ts`, `backend/src/ai/schemas/tailoring.schemas.ts`
+- [X] A019 Reliable proposal cards: when the latest user message explicitly asks to add/remove a named skill and the runner created no matching proposal, the service creates it deterministically through the same guards. `backend/src/assistant/*`
+- [X] A020 Panel hint "Profile changed: regenerate" when approved proposals are newer than the job's latest resume (existing resumes stay as snapshots). `web/src/components/assistant/*`
+- [X] A021 QA: full suites + e2e covering A018–A020
+- [X] A022 Code review of the full 002 diff (supersedes A017)
+- [X] A023 Gap cards: opening a job conversation creates one pending Add-skill card (origin `gap`) per missing keyword, required first; no bulk approve; reject = declined; parser/guard/race/migration review fixes. `backend/src/assistant/*`, migration 009, `web/src/components/assistant/*`
+
+- [X] A024 Resume detail page UI cleanup (header, tabbed workspace + sticky preview, compact ATS panel, tidy Design tab), responsive + accessible. `web/src/app/(app)/resumes/[id]/`, `web/src/components/resume/*`
+- [X] A025 Apply ATS recommendations: classify rewrite vs needs_input; Apply = guarded section regenerate with instruction → new revision (undo via history); needs_input → open Profile assistant. Investigate "item(s) could not be extracted" check.
+- [X] A026 E2E for A023–A025 + full suite on clean servers
+- [X] A027 Final code review of the full diff, then commit
 
 ## Dependencies
 
-A001–A003 → A004–A005 → A006–A011 → A012–A015 → A016–A017.
+A001–A003 → A004–A005 → A006–A011 → A012–A015 → A016–A017 → A018–A020 → A021 → A022, A023.

@@ -100,6 +100,7 @@ describe('AssistantTools guards', () => {
       declined: new Set(),
       gaps,
       pending: [],
+      attempted: new Set(),
       createProposal: async (type, payload) => {
         created.push({ type, payload });
         base.pending.push({ type, payload });
@@ -155,6 +156,109 @@ describe('AssistantTools guards', () => {
         { name: 'Kafka', category: 'tool' },
       );
       expect(result).toHaveProperty('blocked');
+    });
+
+    it('evaluates claims per clause: a negation only disqualifies its own clause', async () => {
+      const message = "I don't have React but add Kafka";
+      const ok = await tools.proposeAddSkill(ctx({ userMessages: [message] }), {
+        name: 'Kafka',
+        category: 'tool',
+      });
+      expect(ok).toHaveProperty('ok', true);
+      const blocked = await tools.proposeAddSkill(
+        ctx({ userMessages: [message] }),
+        { name: 'React', category: 'tool' },
+      );
+      expect(blocked).toHaveProperty('reason', 'not_claimed');
+    });
+
+    it.each([
+      "I'm learning Kafka",
+      "I'm applying to a Kafka job",
+      "I've heard of Kafka",
+      'I want to learn Kafka',
+      "I'm interested in Kafka",
+      'I am planning to use Kafka',
+    ])('does not count "%s" as a claim', async (message) => {
+      const result = await tools.proposeAddSkill(
+        ctx({ userMessages: [message] }),
+        { name: 'Kafka', category: 'tool' },
+      );
+      expect(result).toHaveProperty('reason', 'not_claimed');
+    });
+
+    it.each(['I used Kafka at Acme', 'I have Kafka experience'])(
+      'counts "%s" as a claim',
+      async (message) => {
+        const result = await tools.proposeAddSkill(
+          ctx({ userMessages: [message] }),
+          { name: 'Kafka', category: 'tool' },
+        );
+        expect(result).toHaveProperty('ok', true);
+      },
+    );
+
+    it('treats an explicit add command for the named skill as a claim', async () => {
+      const result = await tools.proposeAddSkill(
+        ctx({
+          userMessages: ["please don't forget to add Kafka to my skills"],
+        }),
+        { name: 'Kafka', category: 'tool' },
+      );
+      expect(result).toHaveProperty('ok', true);
+    });
+
+    it.each([
+      'Should I add Kafka?',
+      'Do I need to add Kafka to be competitive?',
+      'add Kafka? no wait',
+      'add Kafka, actually no',
+      'my coworker knows Kafka, add that?',
+      'my coworker knows Kafka',
+      'I wish I had Kafka',
+      'if I learned Kafka I would add it',
+      'Add value to the business. Drop Kafka consumers.',
+      'Kafka',
+    ])(
+      'blocks Kafka for a question, hypothetical, third-person or retracted mention: %s',
+      async (message) => {
+        const result = await tools.proposeAddSkill(
+          ctx({ userMessages: [message] }),
+          { name: 'Kafka', category: 'tool' },
+        );
+        expect(result).toHaveProperty('blocked');
+        expect(created).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      'add Kafka',
+      'please add Kafka and Terraform',
+      'can you add Kafka to my skills',
+      'I used Kafka at Acme',
+      'I have Kafka experience',
+      "I don't have React but add Kafka",
+    ])('still allows Kafka for: %s', async (message) => {
+      const result = await tools.proposeAddSkill(
+        ctx({ userMessages: [message] }),
+        { name: 'Kafka', category: 'tool' },
+      );
+      expect(result).toHaveProperty('ok', true);
+    });
+
+    it.each([
+      "don't add Kafka",
+      "I don't have Kafka",
+      'add all missing keywords',
+      'add everything the job needs',
+      'Help me match this job',
+    ])('still blocks Kafka for: %s', async (message) => {
+      const result = await tools.proposeAddSkill(
+        ctx({ userMessages: [message] }),
+        { name: 'Kafka', category: 'tool' },
+      );
+      expect(result).toHaveProperty('blocked');
+      expect(created).toHaveLength(0);
     });
 
     it('blocks a skill mentioned only in a negated sentence', async () => {

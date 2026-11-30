@@ -87,7 +87,8 @@ export class ProposalApplier {
       where: { id: proposalId, userId },
       lock: { mode: 'pessimistic_write' },
     });
-    if (!proposal) throw new ApiException(404, 'NOT_FOUND', 'Proposal not found');
+    if (!proposal)
+      throw new ApiException(404, 'NOT_FOUND', 'Proposal not found');
     if (proposal.status !== 'pending')
       throw new ApiException(
         409,
@@ -189,7 +190,8 @@ export class ProposalApplier {
     // The role or skill was deleted since the proposal was made.
     if (error instanceof NotFoundException) return 'STALE';
     if (error instanceof ApiException) {
-      if (error.code === 'PROPOSAL_DECIDED' || error.code === 'NOT_FOUND') return null;
+      if (error.code === 'PROPOSAL_DECIDED' || error.code === 'NOT_FOUND')
+        return null;
       if (error.getStatus() === 409) return 'ALREADY_EXISTS';
     }
     return null;
