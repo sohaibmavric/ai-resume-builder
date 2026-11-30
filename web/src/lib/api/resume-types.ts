@@ -128,9 +128,22 @@ export interface ResumeSummary {
   templateId: string | null;
   scoreBefore: number | null;
   scoreAfter: number | null;
+  profileVersion: number | null;
   revisionCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export type RecommendationKind = 'rewrite' | 'needs_input';
+
+export interface Recommendation {
+  /** Absent on very old payloads; the server fills it on read. */
+  id?: string;
+  /** Absent on resumes generated before classification existed. */
+  kind?: RecommendationKind;
+  severity: 'high' | 'medium' | 'low';
+  message: string;
+  section: string | null;
 }
 
 export interface ResumeRevision {
@@ -145,7 +158,9 @@ export interface ResumeRevision {
   atsReport: {
     overall: number;
     checks: Array<{ id: string; passed: boolean; message: string }>;
-    recommendations: Array<{ severity: 'high' | 'medium' | 'low'; message: string; section: string | null }>;
+    recommendations: Recommendation[];
+    /** Ids of recommendations applied up to this revision. */
+    appliedRecommendationIds?: string[];
   };
   guardrailReport: { violations: Array<{ path: string; rule: string; detail: string; action: string }> };
   pageCount: number | null;

@@ -1,20 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError, errorMessage } from '@/lib/api/errors';
-import { useCatalog, usePreview, useSaveDesign } from '@/lib/api/resume-hooks';
+import { useCatalog, useSaveDesign } from '@/lib/api/resume-hooks';
 import type { DesignSettings, ResumeDetail } from '@/lib/api/resume-types';
-import { DesignPicker } from './design-picker';
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return debounced;
-}
+import { FontSelect, TemplateGrid, ThemeSwatches } from './design-picker';
 
 const SECTION_LABELS: Record<string, string> = {
   summary: 'Summary',
@@ -63,20 +54,37 @@ function Slider({
         max={max}
         step={step}
         value={value}
+        aria-valuetext={`${value}${unit}`}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-indigo-600"
+        className="w-full accent-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
       />
     </div>
   );
 }
 
-/** Full design panel with live preview (US4, FR-050–052). */
-export function DesignPanel({ resume }: { resume: ResumeDetail }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Design controls (US4, FR-050–052). The live preview is shown by the page's sticky preview pane: this panel reports
+ * its unsaved design through onDraftChange.
+ */
+export function DesignPanel({ resume, onDraftChange }: { resume: ResumeDetail; onDraftChange: (design: DesignSettings) => void }) {
   const revision = resume.revision!;
   const { data: catalog } = useCatalog();
   const [design, setDesign] = useState<DesignSettings>(revision.design);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const save = useSaveDesign(resume.id, revision.revisionNumber);
+
+  useEffect(() => {
+    onDraftChange(design);
+  }, [design, onDraftChange]);
 
   // Sections present in this resume, in the current design order.
   const sectionKeys = useMemo(() => {
@@ -87,8 +95,6 @@ export function DesignPanel({ resume }: { resume: ResumeDetail }) {
   const titleOf = (key: string) =>
     SECTION_LABELS[key] ?? revision.content.sections.find((s) => s.key === key)?.title ?? key.replace(/^custom:/, '');
 
-  const debouncedDesign = useDebounced(design, 300);
-  const preview = usePreview(resume.id, debouncedDesign);
   const dirty = JSON.stringify(design) !== JSON.stringify(revision.design);
   const update = (patch: Partial<DesignSettings>) => {
     setStatus(null);
@@ -103,106 +109,93 @@ export function DesignPanel({ resume }: { resume: ResumeDetail }) {
   };
 
   if (!catalog) return <p role="status" className="p-5">Loading designs…</p>;
+  const picked = { templateId: design.templateId, themeId: design.themeId, fontId: design.fontId };
 
   return (
-    <div className="grid gap-6 p-5 xl:grid-cols-[360px_1fr]">
-      <div className="space-y-6">
-        <DesignPicker
-          catalog={catalog}
-          value={{ templateId: design.templateId, themeId: design.themeId, fontId: design.fontId }}
-          onChange={(v) => update(v)}
-        />
-        <Slider id="font-size" label="Font size" value={design.fontSizePt} min={9} max={12} step={0.5} unit="pt" onChange={(v) => update({ fontSizePt: v })} />
-        <Slider id="margins" label="Margins" value={design.marginsIn} min={0.5} max={1} step={0.05} unit="in" onChange={(v) => update({ marginsIn: Math.round(v * 100) / 100 })} />
-        <Slider id="line-height" label="Line spacing" value={design.lineHeight} min={1.1} max={1.5} step={0.05} unit="×" onChange={(v) => update({ lineHeight: Math.round(v * 100) / 100 })} />
+    <div className="space-y-3 p-4">
+      <Group title="Look">
+        <TemplateGrid catalog={catalog} value={picked} onChange={(v) => update(v)} columns={2} />
+        <ThemeSwatches catalog={catalog} value={picked} onChange={(v) => update(v)} />
+      </Group>
 
-        <label className="block space-y-1 text-sm font-medium text-slate-700">
-          Paper size
-          <select
-            value={design.pageSize}
-            onChange={(e) => update({ pageSize: e.target.value as DesignSettings['pageSize'] })}
-            className="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="letter">US Letter</option>
-            <option value="a4">A4</option>
-          </select>
-        </label>
+      <Group title="Type & layout">
+        <div className="grid gap-x-4 gap-y-4 min-[480px]:grid-cols-2">
+          <FontSelect catalog={catalog} value={picked} onChange={(v) => update(v)} />
+          <label className="block space-y-1 text-sm font-medium text-slate-700">
+            Paper size
+            <select
+              value={design.pageSize}
+              onChange={(e) => update({ pageSize: e.target.value as DesignSettings['pageSize'] })}
+              className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+            >
+              <option value="letter">US Letter</option>
+              <option value="a4">A4</option>
+            </select>
+          </label>
+          <Slider id="font-size" label="Font size" value={design.fontSizePt} min={9} max={12} step={0.5} unit="pt" onChange={(v) => update({ fontSizePt: v })} />
+          <Slider id="margins" label="Margins" value={design.marginsIn} min={0.5} max={1} step={0.05} unit="in" onChange={(v) => update({ marginsIn: Math.round(v * 100) / 100 })} />
+          <Slider id="line-height" label="Line spacing" value={design.lineHeight} min={1.1} max={1.5} step={0.05} unit="×" onChange={(v) => update({ lineHeight: Math.round(v * 100) / 100 })} />
+        </div>
+      </Group>
 
+      <Group title="Section order">
         <fieldset>
-          <legend className="mb-2 text-sm font-medium text-slate-700">Section order</legend>
-          <ol className="space-y-1">
+          <legend className="sr-only">Section order</legend>
+          <ol className="grid gap-1.5 min-[480px]:grid-cols-2">
             {sectionKeys.map((key, i) => (
-              <li key={key} className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-1.5 text-sm">
-                <span>{titleOf(key)}</span>
-                <span className="flex gap-1">
-                  <Button variant="ghost" className="px-2 py-0.5" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${titleOf(key)} up`}>
-                    ↑
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="px-2 py-0.5"
-                    disabled={i === sectionKeys.length - 1}
-                    onClick={() => move(i, 1)}
-                    aria-label={`Move ${titleOf(key)} down`}
-                  >
-                    ↓
-                  </Button>
+              <li key={key} className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/60 py-1 pl-2.5 pr-1 text-sm">
+                <span aria-hidden className="w-4 text-xs tabular-nums text-slate-400">
+                  {i + 1}
                 </span>
+                <span className="min-w-0 flex-1 truncate">{titleOf(key)}</span>
+                <Button variant="ghost" className="h-7 w-7 px-0 py-0" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${titleOf(key)} up`}>
+                  <span aria-hidden>↑</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="h-7 w-7 px-0 py-0"
+                  disabled={i === sectionKeys.length - 1}
+                  onClick={() => move(i, 1)}
+                  aria-label={`Move ${titleOf(key)} down`}
+                >
+                  <span aria-hidden>↓</span>
+                </Button>
               </li>
             ))}
           </ol>
         </fieldset>
+      </Group>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            disabled={!dirty}
-            loading={save.isPending}
-            onClick={async () => {
-              setStatus(null);
-              try {
-                const saved = await save.mutateAsync({ ...design, sectionOrder: sectionKeys });
-                if (saved.revision) setDesign(saved.revision.design);
-                setStatus({ ok: true, text: 'Design saved. The PDF now uses it.' });
-              } catch (e) {
-                setStatus({
-                  ok: false,
-                  text: e instanceof ApiError && e.statusCode === 412 ? 'This resume changed elsewhere. Reload and try again.' : errorMessage(e),
-                });
-              }
-            }}
-          >
-            Save design
-          </Button>
-          <Button variant="ghost" disabled={!dirty} onClick={() => setDesign(revision.design)}>
-            Reset
-          </Button>
-          {status ? (
-            <span role={status.ok ? 'status' : 'alert'} className={`text-sm ${status.ok ? 'text-emerald-700' : 'text-red-600'}`}>
-              {status.text}
-            </span>
-          ) : null}
-        </div>
-      </div>
-
-      <section aria-label="Live preview" className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-        {preview.isFetching ? (
-          <span role="status" className="absolute right-3 top-3 rounded bg-white/90 px-2 py-1 text-xs text-slate-600 shadow">
-            Updating…
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+        <Button
+          disabled={!dirty}
+          loading={save.isPending}
+          onClick={async () => {
+            setStatus(null);
+            try {
+              const saved = await save.mutateAsync({ ...design, sectionOrder: sectionKeys });
+              if (saved.revision) setDesign(saved.revision.design);
+              setStatus({ ok: true, text: 'Design saved. The PDF now uses it.' });
+            } catch (e) {
+              setStatus({
+                ok: false,
+                text: e instanceof ApiError && e.statusCode === 412 ? 'This resume changed elsewhere. Reload and try again.' : errorMessage(e),
+              });
+            }
+          }}
+        >
+          Save design
+        </Button>
+        <Button variant="ghost" disabled={!dirty} onClick={() => setDesign(revision.design)}>
+          Reset
+        </Button>
+        {dirty && !status ? <span className="text-xs text-slate-500">Unsaved changes: the preview shows them.</span> : null}
+        {status ? (
+          <span role={status.ok ? 'status' : 'alert'} className={`text-sm ${status.ok ? 'text-emerald-700' : 'text-red-600'}`}>
+            {status.text}
           </span>
         ) : null}
-        {preview.data ? (
-          // Fully sandboxed: no scripts, no same-origin access; the HTML is the exact print source of the PDF.
-          <iframe title="Live design preview" sandbox="" srcDoc={preview.data} className="h-[1050px] w-full bg-white" />
-        ) : preview.error ? (
-          <p role="alert" className="p-6 text-red-600">
-            {errorMessage(preview.error)}
-          </p>
-        ) : (
-          <p role="status" className="p-6 text-slate-500">
-            Rendering preview…
-          </p>
-        )}
-      </section>
+      </div>
     </div>
   );
 }

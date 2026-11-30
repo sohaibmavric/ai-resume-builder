@@ -38,7 +38,7 @@ test('rename, revise, compare revisions, duplicate, track status', async ({ page
   await page.getByRole('button', { name: 'Edit bullet 1 at Acme Cloud' }).click();
   await page.getByLabel('Edit bullet 1 at Acme Cloud').fill('Reduced API p95 latency by 40% with Redis');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText(/revision 2/)).toBeVisible();
+  await expect(page.getByText(/· revision 2 ·/)).toBeVisible();
 
   // History → compare #1 and #2.
   await page.getByRole('tab', { name: 'History' }).click();
@@ -55,7 +55,8 @@ test('rename, revise, compare revisions, duplicate, track status', async ({ page
   await expect(page.getByRole('heading', { name: /Globex – v1 \(copy\)/ })).toBeVisible({ timeout: 30_000 });
 
   // Status tracking + list filter.
-  await page.getByLabel('Application status').selectOption('interviewing');
+  // Next keeps the previous route (the original resume) mounted but display:none, so match the visible control only.
+  await visibleLabel('Application status').selectOption('interviewing');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Resumes', exact: true }).click();
   await page.getByLabel('Filter by status').selectOption('interviewing');
   await expect(page.getByText('Globex – v1 (copy)')).toBeVisible();

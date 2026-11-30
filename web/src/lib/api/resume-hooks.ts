@@ -183,10 +183,10 @@ export function useRefreshResume(resumeId: string) {
 }
 
 /** Live preview HTML for an unsaved design (same renderer as the PDF). */
-export function usePreview(resumeId: string, design: Partial<DesignSettings> | null) {
+export function usePreview(resumeId: string, design: Partial<DesignSettings> | null, revisionId?: string) {
   const { api } = useAuth();
   return useQuery({
-    queryKey: ['resume-preview', resumeId, design],
+    queryKey: ['resume-preview', resumeId, revisionId ?? null, design],
     queryFn: () => api.post<string>(`/resumes/${resumeId}/preview`, { design }),
     enabled: !!design,
     placeholderData: (previous) => previous,
@@ -232,5 +232,39 @@ export function useCompare(a: string | null, b: string | null) {
     queryKey: ['compare', a, b],
     queryFn: () => api.get<RevisionComparison>(`/resumes/compare?a=${a}&b=${b}`),
     enabled: !!a && !!b,
+  });
+}
+
+/** Applies one rewrite recommendation through the section-regenerate job (guardrails still enforced server-side). */
+export function useApplyRecommendation(resumeId: string) {
+  const { api } = useAuth();
+  return useMutation({
+    mutationFn: ({ sectionKey, recommendationId }: { sectionKey: string; recommendationId: string }) =>
+      api.post<{ jobId: string }>(`/resumes/${resumeId}/sections/${encodeURIComponent(sectionKey)}/regenerate`, { recommendationId }),
+  });
+}
+
+/** Applies several rewrite recommendations as ONE new revision. */
+export function useApplyRecommendations(resumeId: string) {
+  const { api } = useAuth();
+  return useMutation({
+    mutationFn: (recommendationIds: string[]) => api.post<{ jobId: string }>(`/resumes/${resumeId}/recommendations/apply`, { recommendationIds }),
+  });
+}
+
+/** Restores an earlier revision as a new revision (undo / history restore). */
+export function useRestoreRevision(resumeId: string, revisionNumber: number | undefined) {
+  const { api } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (revisionId: string) =>
+      api.post<ResumeDetail>(`/resumes/${resumeId}/revisions/${revisionId}/restore`, undefined, {
+        headers: revisionNumber ? { 'If-Match': String(revisionNumber) } : undefined,
+      }),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(resumeKey(resumeId), detail);
+      void queryClient.invalidateQueries({ queryKey: resumesKey });
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: resumeKey(resumeId) }),
   });
 }

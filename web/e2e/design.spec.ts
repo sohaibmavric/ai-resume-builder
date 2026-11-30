@@ -47,7 +47,7 @@ test('customize design with live preview and save it', async ({ page }) => {
   await page.getByRole('button', { name: 'Move Skills up' }).click();
   await page.getByRole('button', { name: 'Save design' }).click();
   await expect(page.getByText('Design saved. The PDF now uses it.')).toBeVisible();
-  await expect(page.getByText(/revision 2/)).toBeVisible();
+  await expect(page.getByText(/· revision 2 ·/)).toBeVisible();
 
   // Back to an ATS-safe template: warning disappears.
   await page.getByText('Monochrome and airy').filter({ visible: true }).click();

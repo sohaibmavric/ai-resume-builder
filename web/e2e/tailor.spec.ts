@@ -43,9 +43,32 @@ test('import a resume, analyze a job, generate a tailored ATS-friendly PDF', asy
 
   await expect(page.getByRole('heading', { name: 'PayCo – Senior Backend Engineer' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Tailored resume: \d+ out of 100/ })).toBeVisible();
-  await expect(page.getByText('All text is selectable and extracts in order')).toBeVisible();
-  await page.getByRole('tab', { name: 'PDF preview' }).click();
-  await expect(page.getByTitle('Resume PDF preview')).toBeVisible({ timeout: 30_000 });
+  // Format checks live in the ATS tab (collapsed while everything passes).
+  await page.getByRole('tab', { name: /^ATS/ }).click();
+  const formatChecks = page.getByRole('button', { name: /Format checks/ });
+  if ((await formatChecks.getAttribute('aria-expanded')) !== 'true') await formatChecks.click();
+  await expect(page.getByText('All text is selectable and extracts in order').filter({ visible: true })).toBeVisible();
+  await expect(page.getByTitle('Resume preview').filter({ visible: true })).toBeVisible({ timeout: 30_000 });
+
+  // A025: apply a rewrite recommendation, then undo it.
+  const revisionLabel = page.getByText(/· revision \d+ ·/).filter({ visible: true });
+  await expect(revisionLabel).toContainText('revision 1 ·');
+  const applyRewrite = page.getByRole('button', { name: /^Apply: Lead the summary/ });
+  await applyRewrite.click();
+  const appliedRow = page.getByRole('listitem').filter({ hasText: 'Applied ✓' }).filter({ hasText: 'Lead the summary' });
+  await expect(appliedRow).toBeVisible({ timeout: 30_000 });
+  await expect(revisionLabel).toContainText('revision 2 ·');
+  await page.getByRole('button', { name: /^Undo: Lead the summary/ }).click();
+  await expect(page.getByRole('button', { name: /^Apply: Lead the summary/ })).toBeVisible({ timeout: 30_000 });
+  await expect(appliedRow).toHaveCount(0);
+  await expect(revisionLabel).toContainText('revision 3 ·');
+
+  // A needs-input recommendation goes to the assistant with its text in the composer.
+  await page.getByRole('button', { name: /^Tell the assistant: Missing job keywords/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Profile assistant' });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByLabel('Message the assistant')).toHaveValue(/Missing job keywords/);
+  await panel.getByRole('button', { name: 'Close assistant' }).click();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download PDF' }).click();
@@ -53,7 +76,7 @@ test('import a resume, analyze a job, generate a tailored ATS-friendly PDF', asy
   expect(download.suggestedFilename()).toBe('Jordan_Rivera_PayCo_Senior_Backend_Engineer.pdf');
 
   // Status tracking.
-  await page.getByLabel('Application status').selectOption('applied');
+  await visibleLabel('Application status').selectOption('applied');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Resumes', exact: true }).click();
   await expect(page.getByText('applied', { exact: true }).filter({ visible: true })).toBeVisible();
 });
