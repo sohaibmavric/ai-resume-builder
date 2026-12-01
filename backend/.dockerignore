@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+storage
+storage-test
+test
+scripts
+*.log
+.env
+.env.*
+.claude

@@ -6,7 +6,12 @@ coverage/
 .env
 .env.*
 !.env.example
-uploads/
-storage/
+# Runtime data only (anchored: src/uploads and src/storage are source code)
+/backend/storage/
+/backend/storage-test/
+/backend/uploads/
+/web/test-results/
+/web/playwright-report/
 .DS_Store
 .claude/settings.local.json
+*.tsbuildinfo

@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Nightly: the full 320-combination ATS round-trip.
+    - cron: '0 3 * * *'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: resume_builder
+          POSTGRES_USER: resume
+          POSTGRES_PASSWORD: resume
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U resume -d resume_builder" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://resume:resume@localhost:5432/resume_builder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # Integration tests start their own PostgreSQL via testcontainers (Docker is available on ubuntu runners).
+      - run: npm run test:int
+      - name: ATS round-trip (subset on PRs, full nightly)
+        run: npm run ${{ github.event_name == 'schedule' && 'test:ats:full' || 'test:ats' }}
+      - name: Migrations are reversible (up -> down -> up)
+        run: npm run migration:verify
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    needs: [backend, web]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: resume_builder
+          POSTGRES_USER: resume
+          POSTGRES_PASSWORD: resume
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U resume -d resume_builder" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://resume:resume@localhost:5432/resume_builder
+      # Throwaway secret for the ephemeral CI database only.
+      JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-bytes-long
+      AI_FAKE: 'true'
+      AI_DAILY_QUOTA: '500'
+      THROTTLE_REGISTER_LIMIT: '100'
+      THROTTLE_LOGIN_LIMIT: '100'
+      STORAGE_DIR: ./storage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Backend
+        working-directory: backend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+          npx typeorm migration:run -d dist/database/data-source.js
+          nohup node dist/main.js > backend.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:4000/api/v1/design/catalog > /dev/null && break; sleep 1; done
+      - name: Web e2e
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install chromium
+          npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            web/test-results
+            backend/backend.log
+          retention-days: 7

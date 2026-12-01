@@ -1,0 +1,23 @@
+Senior Backend Engineer — Payments Platform
+
+We are looking for a Senior Backend Engineer to build the APIs and data pipelines behind our payments platform, used by thousands of B2B customers.
+
+What you'll do:
+- Design scalable APIs and services in TypeScript and Node.js
+- Own PostgreSQL schema design and query performance
+- Run services on Kubernetes in AWS with Terraform-managed infrastructure
+- Improve observability and reliability of event-driven systems
+- Mentor engineers and lead design reviews
+
+Requirements:
+- 5+ years building backend systems in TypeScript, Go or Python
+- Strong PostgreSQL and Redis experience
+- Production experience with Docker and Kubernetes
+- Experience with AWS
+- Excellent communication and mentoring skills
+
+Nice to have:
+- Kafka or other event streaming platforms
+- Terraform
+- GraphQL
+- Experience in fintech or payments
