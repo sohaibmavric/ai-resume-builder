@@ -9,6 +9,7 @@ import { DesignPanel } from '@/components/resume/design-panel';
 import { HistoryPanel } from '@/components/resume/history-panel';
 import { PaperPreview } from '@/components/resume/preview-pane';
 import { ReviewPanel } from '@/components/resume/review-panel';
+import { SharePanel } from '@/components/resume/share-panel';
 import { ScoreGauge } from '@/components/resume/score';
 import { TabList, type TabDef } from '@/components/resume/tabs';
 import { Button } from '@/components/ui/button';
@@ -44,7 +45,7 @@ function usePdf(resumeId: string, revisionId: string | undefined) {
   return { pdf: state, error };
 }
 
-type TabKey = 'review' | 'design' | 'history' | 'ats';
+type TabKey = 'review' | 'design' | 'history' | 'ats' | 'share';
 
 export default function ResumeDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -82,6 +83,7 @@ export default function ResumeDetailPage() {
     { key: 'design', label: 'Design' },
     { key: 'history', label: 'History' },
     { key: 'ats', label: 'ATS', badge: todo ? <Pill tone={failedChecks ? 'amber' : 'neutral'}>{todo}</Pill> : undefined },
+    { key: 'share', label: 'Share' },
   ];
   const jobLabel = [resume.jobDescription.title, resume.jobDescription.company].filter(Boolean).join(' at ') || 'this job';
   const showLive = tab === 'design';
@@ -228,6 +230,9 @@ export default function ResumeDetailPage() {
           </div>
           <div id="tabpanel-ats" role="tabpanel" aria-labelledby="tab-ats" hidden={tab !== 'ats'}>
             {tab === 'ats' ? <AtsPanel resume={resume} /> : null}
+          </div>
+          <div id="tabpanel-share" role="tabpanel" aria-labelledby="tab-share" hidden={tab !== 'share'}>
+            {tab === 'share' ? <SharePanel resumeId={id} /> : null}
           </div>
         </section>
 
