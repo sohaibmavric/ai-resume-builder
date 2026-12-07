@@ -31,6 +31,8 @@ import { RevocationPruneIndex1764000000006 } from './migrations/1764000000006-Re
 import { ResumeSearchTrigram1764000000007 } from './migrations/1764000000007-ResumeSearchTrigram.js';
 import { ProfileAssistant1764000000008 } from './migrations/1764000000008-ProfileAssistant.js';
 import { AssistantUsageAndGuards1764000000009 } from './migrations/1764000000009-AssistantUsageAndGuards.js';
+import { ShareLinks1764000000010 } from './migrations/1764000000010-ShareLinks.js';
+import { ShareLink, ShareView } from '../sharing/share-link.entity.js';
 import { SnakeNamingStrategy } from './snake-naming.strategy.js';
 
 /** Explicit lists (no globs) so the same config works in the app, the CLI (dist) and Vitest. */
@@ -55,8 +57,10 @@ export const entities = [
   AssistantMessage,
   ProfileChangeProposal,
   AssistantUsage,
+  ShareLink,
+  ShareView,
 ];
-export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003, JobDescriptions1764000000004, TailoredResumes1764000000005, RevocationPruneIndex1764000000006, ResumeSearchTrigram1764000000007, ProfileAssistant1764000000008, AssistantUsageAndGuards1764000000009];
+export const migrations = [InitUsersSessions1764000000000, GenerationJobs1764000000001, ProfileSchema1764000000002, ResumeUploads1764000000003, JobDescriptions1764000000004, TailoredResumes1764000000005, RevocationPruneIndex1764000000006, ResumeSearchTrigram1764000000007, ProfileAssistant1764000000008, AssistantUsageAndGuards1764000000009, ShareLinks1764000000010];
 
 export function buildDataSourceOptions(url: string): DataSourceOptions {
   return {
